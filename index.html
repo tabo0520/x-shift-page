@@ -1,0 +1,913 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="X出勤投稿">
+<meta name="robots" content="noindex, nofollow">
+<title>X出勤投稿</title>
+<style>
+  /* 色は意味の名前で決める（dashboard-standard 2・5）。iOS の標準の色に合わせる */
+  :root {
+    --bg:#F2F2F7; --card:#FFFFFF; --fill:rgba(118,118,128,.12); --ink:#000000; --sub:rgba(60,60,67,.72); --line:rgba(60,60,67,.18);
+    --danger:#FF3B30; --warn:#FF9500; --ok:#34C759; --link:#007AFF; --x-bg:#0F1419; --x-ink:#FFFFFF; --scrim:rgba(0,0,0,.55);
+    --r-card:14px; --r-ctl:10px; --seg-on:#FFFFFF;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#000000; --card:#1C1C1E; --fill:rgba(118,118,128,.24); --ink:#FFFFFF; --sub:rgba(235,235,245,.68); --line:rgba(84,84,88,.6);
+      --danger:#FF453A; --warn:#FF9F0A; --ok:#30D158; --link:#0A84FF; --x-bg:#EFF3F4; --x-ink:#0F1419; --scrim:rgba(0,0,0,.7); --seg-on:#636366; }
+  }
+  [hidden] { display:none !important; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; background:var(--bg); color:var(--ink); }
+  body { font:17px/1.6 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif; -webkit-text-size-adjust:100%; }
+  main { max-width:560px; margin:0 auto; padding:calc(16px + env(safe-area-inset-top)) 16px calc(40px + env(safe-area-inset-bottom)); }
+  button { font:inherit; color:inherit; border:0; background:none; cursor:pointer; }
+  button:focus-visible, a:focus-visible { outline:3px solid var(--link); outline-offset:2px; }
+  .num { font-variant-numeric:tabular-nums; }
+
+  /* 上：日付・店名・使い方 */
+  header { display:flex; align-items:flex-end; gap:12px; margin:8px 0 16px; }
+  header .t { flex:1; min-width:0; }
+  .date { font-size:15px; color:var(--sub); margin:0; }
+  h1 { font-size:34px; line-height:1.15; font-weight:700; margin:2px 0 0; letter-spacing:0; overflow-wrap:anywhere; }
+  .help { width:44px; height:44px; border-radius:22px; display:grid; place-items:center; color:var(--link); flex:none; }
+  .help:active { background:var(--fill); }
+
+  /* 要対応（一番上） */
+  .todo { display:flex; align-items:center; gap:10px; background:var(--card); border-radius:var(--r-card); padding:12px 16px; margin-bottom:16px; font-weight:600; }
+  .todo .mark { width:22px; height:22px; border-radius:11px; display:grid; place-items:center; color:#fff; font-size:14px; font-weight:800; flex:none; }
+  .todo.need .mark { background:var(--danger); }
+  .todo.done .mark { background:var(--ok); }
+  .todo .sub { font-weight:400; color:var(--sub); font-size:15px; }
+
+  /* 回の切り替え（iOS のセグメント） */
+  .seg { display:grid; grid-template-columns:1fr 1fr; background:var(--fill); border-radius:9px; padding:2px; margin-bottom:16px; }
+  .seg button { min-height:40px; border-radius:7px; font-size:15px; font-weight:600; display:flex; align-items:center; justify-content:center; gap:6px; color:var(--ink); }
+  .seg button[aria-selected="true"] { background:var(--seg-on); box-shadow:0 1px 3px rgba(0,0,0,.12); }
+  .seg .st { width:16px; height:16px; border-radius:8px; display:inline-grid; place-items:center; font-size:10px; color:#fff; }
+  .seg .st.need { background:var(--danger); }
+  .seg .st.done { background:var(--ok); }
+
+  /* 下見：画像と文（X に出る形に近づける） */
+  .preview { background:var(--card); border-radius:var(--r-card); overflow:hidden; }
+  .shot { position:relative; aspect-ratio:4/5; background:var(--fill); }
+  .shot img { display:block; width:100%; height:100%; object-fit:cover; -webkit-touch-callout:default; }
+  .shot .skel { position:absolute; inset:0; display:grid; place-items:center; color:var(--sub); font-size:15px; }
+  .body { padding:16px; }
+  .text { white-space:pre-wrap; overflow-wrap:anywhere; margin:0; font-size:16px; line-height:1.6; }
+  .meta { display:flex; justify-content:space-between; align-items:center; margin-top:12px; font-size:13px; color:var(--sub); }
+  .meta .over { color:var(--danger); font-weight:600; }
+
+  /* 載せる人（押すとこの回だけ外せる） */
+  .people { margin-top:8px; }
+  /* 読み込み中のくるくる（iOS の形） */
+  .boot { min-height:70vh; display:grid; place-items:center; align-content:center; gap:12px; color:var(--sub); font-size:15px; text-align:center; padding:0 16px; }
+  .boot[hidden] { display:none; }
+  .boot .spin { width:28px; height:28px; border-width:3px; }
+  .newpage { display:block; text-align:center; font-size:13px; margin:0 0 12px; color:var(--link); }
+  .spin { display:inline-block; width:16px; height:16px; border-radius:50%; border:2px solid currentColor; border-right-color:transparent; animation:spin .8s linear infinite; vertical-align:-3px; flex:none; }
+  .skel .spin { width:28px; height:28px; border-width:3px; margin-bottom:8px; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spin { animation-duration:2.4s; } }
+  .people h2 { font-size:13px; font-weight:400; color:var(--sub); margin:0 0 8px; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; }
+  .chip { min-height:36px; padding:4px 12px; border-radius:18px; background:var(--fill); font-size:15px; display:inline-flex; align-items:center; gap:6px; position:relative; }
+  .chip::after { content:""; position:absolute; inset:-4px 0; } /* 押せる範囲を 44 に広げる */
+  .lack { margin:12px 0 0; font-size:13px; line-height:1.5; color:var(--sub); }
+  .lack b { color:var(--ink); font-weight:600; }
+  .chip .no { width:8px; height:8px; border-radius:4px; background:var(--warn); flex:none; }
+  .chip.off { text-decoration:line-through; color:var(--sub); background:transparent; box-shadow:inset 0 0 0 1px var(--line); }
+
+  /* 押す所 */
+  .actions { display:grid; gap:12px; }
+  .row3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; }
+  .row3 .secondary { font-size:14px; gap:4px; padding:0 4px; }
+  .preview { margin-top:16px; }
+  .primary { min-height:52px; border-radius:var(--r-card); background:var(--x-bg); color:var(--x-ink); font-weight:700; font-size:17px; display:flex; align-items:center; justify-content:center; gap:10px; }
+  .primary:active { opacity:.75; }
+  .primary[disabled] { opacity:.35; cursor:default; }
+  .row2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .secondary { min-height:44px; border-radius:var(--r-ctl); background:var(--card); color:var(--link); font-weight:600; font-size:15px; display:flex; align-items:center; justify-content:center; gap:6px; }
+  .secondary:active { background:var(--fill); }
+  .posted { display:flex; align-items:center; gap:8px; justify-content:center; font-size:15px; color:var(--sub); min-height:44px; }
+  .posted .ok { width:18px; height:18px; border-radius:9px; background:var(--ok); color:#fff; display:inline-grid; place-items:center; font-size:11px; font-weight:800; }
+  .posted button { color:var(--link); min-height:44px; padding:0 8px; }
+  .why { font-size:15px; color:var(--sub); text-align:center; margin:0; }
+
+  /* 文の言葉（iOS の設定の一覧の形。書き終わると自動で保存） */
+  .words { margin-top:32px; }
+  .words h2 { font-size:13px; font-weight:400; color:var(--sub); margin:0 0 8px 16px; }
+  .group { background:var(--card); border-radius:var(--r-card); overflow:hidden; }
+  .field { display:block; padding:10px 16px 8px; border-top:1px solid var(--line); }
+  .field:first-child { border-top:0; }
+  .field span { display:block; font-size:13px; color:var(--sub); }
+  .field input, .field select { width:100%; min-height:36px; border:0; padding:0; margin:0; background:transparent; color:var(--ink); font:inherit; font-size:17px; outline:none; -webkit-appearance:none; appearance:none; }
+  .field input::placeholder { color:var(--sub); opacity:.6; }
+  .field select { background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%238E8E93' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 2px center; padding-right:20px; }
+  .field:focus-within { box-shadow:inset 3px 0 0 var(--link); }
+  .words .foot { font-size:13px; color:var(--sub); margin:8px 16px 0; line-height:1.5; }
+  .words .foot .saving { color:var(--link); }
+  /* 足りない人（写真・X の ID が無い人。押すと、その人の画面） */
+  .addph { margin-top:16px; }
+  .addph h3 { font-size:13px; font-weight:400; color:var(--sub); margin:0 0 8px 16px; }
+  .addph ul { list-style:none; margin:0; padding:0; }
+  .addph li button { width:100%; display:flex; align-items:center; gap:12px; min-height:60px; padding:8px 12px 8px 16px; border-top:1px solid var(--line); text-align:left; }
+  .addph li:first-child button { border-top:0; }
+  .addph li button:active { background:var(--fill); }
+  .ini { width:36px; height:45px; border-radius:8px; background:var(--fill); color:var(--sub); display:grid; place-items:center; font-weight:700; flex:none; overflow:hidden; }
+  .ini img { width:100%; height:100%; object-fit:cover; display:block; }
+  .addph .nm { flex:1; min-width:0; font-size:17px; overflow-wrap:anywhere; }
+  .addph .nm small { display:block; font-size:13px; color:var(--sub); }
+  .addph .chev { color:var(--sub); flex:none; }
+  .addph .foot { font-size:13px; color:var(--sub); margin:8px 16px 0; line-height:1.5; }
+  /* 文（そのまま直せる） */
+  textarea.text { display:block; width:100%; border:0; padding:0; background:transparent; color:var(--ink); font:inherit; font-size:16px; line-height:1.6; resize:none; outline:none; overflow:hidden; }
+  .edited { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:8px; font-size:13px; color:var(--sub); }
+  .edited button { min-height:44px; padding:0 4px; color:var(--link); font-weight:600; font-size:15px; }
+  /* その人の画面（下から出る） */
+  .ps-head { display:flex; align-items:center; gap:16px; margin:0 0 16px; }
+  .ps-head .ini { width:72px; height:90px; border-radius:12px; font-size:28px; }
+  .ps-head .who { flex:1; min-width:0; }
+  .ps-head .who b { display:block; font-size:20px; overflow-wrap:anywhere; }
+  .ps-head .who small { display:block; font-size:13px; color:var(--sub); margin-top:2px; }
+  .sheet .foot { font-size:13px; color:var(--sub); margin:8px 16px 0; line-height:1.5; min-height:20px; }
+  .sheet .foot.err { color:var(--danger); }
+  /* その人の写真（何枚でも。毎日この中から1枚） */
+  .ps-h { font-size:13px; font-weight:400; color:var(--sub); margin:20px 0 8px 4px; }
+  .gal { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; }
+  .tile { position:relative; aspect-ratio:3/4; border-radius:10px; overflow:hidden; background:var(--fill); }
+  .tile .img { display:block; width:100%; height:100%; padding:0; }
+  .tile img { width:100%; height:100%; object-fit:cover; display:block; }
+  .tile.off img { opacity:.3; }
+  .tile .x { position:absolute; top:4px; right:4px; width:30px; height:30px; border-radius:15px; background:rgba(0,0,0,.6); color:#fff; display:grid; place-items:center; }
+  .tile .x::after { content:""; position:absolute; inset:-7px; }
+  .tile .tag { position:absolute; left:6px; bottom:6px; font-size:12px; font-weight:600; padding:1px 6px; border-radius:6px; background:var(--link); color:#fff; pointer-events:none; }
+  .tile .back { position:absolute; inset:auto 6px 6px 6px; min-height:32px; border-radius:8px; background:var(--card); color:var(--link); font-size:13px; font-weight:600; }
+  .tile.add { display:grid; place-items:center; align-content:center; gap:4px; color:var(--link); font-weight:600; font-size:14px; background:transparent; box-shadow:inset 0 0 0 2px var(--line); }
+  .tile.busy::before { content:""; position:absolute; inset:0; background:rgba(0,0,0,.35); z-index:1; }
+  .tile .wait { position:absolute; inset:0; display:grid; place-items:center; color:#fff; z-index:2; }
+  .tile .edit { position:absolute; right:4px; bottom:4px; width:30px; height:30px; border-radius:15px; background:rgba(0,0,0,.6); color:#fff; display:grid; place-items:center; }
+  .tile .edit::after { content:""; position:absolute; inset:-7px; }
+  .tile.on { box-shadow:0 0 0 3px var(--link); }
+  .ps-note { font-size:13px; color:var(--sub); margin:8px 4px 0; line-height:1.5; }
+  .ps-note a, .ps-note button { color:var(--link); font-weight:600; font-size:13px; padding:0; min-height:0; }
+  .gal-empty { grid-column:1 / -1; font-size:13px; color:var(--sub); padding:8px 4px; display:flex; gap:8px; align-items:center; }
+  /* 写真の位置と大きさ（全画面） */
+  .crop { position:fixed; inset:0; background:#000; color:#fff; z-index:60; display:flex; flex-direction:column; padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  .crop[hidden] { display:none; }
+  .crop-bar { display:flex; align-items:center; justify-content:space-between; padding:0 8px; min-height:52px; }
+  .crop-bar b { font-size:17px; }
+  .crop-bar button { min-height:44px; min-width:64px; padding:0 8px; color:#0A84FF; font-size:17px; }
+  .crop-bar .ok { font-weight:700; }
+  .crop-stage { flex:1; min-height:0; display:grid; place-items:center; padding:8px 16px; }
+  .crop-stage canvas { max-width:100%; max-height:100%; aspect-ratio:3/4; border-radius:14px; touch-action:none; box-shadow:0 0 0 1px rgba(255,255,255,.35); cursor:grab; }
+  .crop-hint { text-align:center; font-size:13px; color:rgba(235,235,245,.7); margin:4px 16px 8px; }
+  .crop-zoom { display:flex; align-items:center; gap:12px; padding:0 24px 16px; font-size:15px; }
+  .crop-zoom input { flex:1; accent-color:#0A84FF; min-height:44px; }
+
+  footer { margin-top:28px; display:flex; justify-content:space-between; align-items:center; font-size:13px; color:var(--sub); }
+  footer button { color:var(--link); min-height:44px; padding:0 4px; font-size:15px; }
+  .stage { display:inline-block; font-size:12px; color:var(--sub); border:1px solid var(--line); border-radius:6px; padding:0 6px; margin-left:6px; vertical-align:middle; }
+
+  /* 知らせ（下から） */
+  .toast { position:fixed; left:16px; right:16px; bottom:calc(16px + env(safe-area-inset-bottom)); max-width:528px; margin:0 auto; background:var(--x-bg); color:var(--x-ink);
+    border-radius:var(--r-card); padding:14px 16px; font-size:15px; line-height:1.5; transform:translateY(140%); transition:transform .25s ease; z-index:30; }
+  .toast.show { transform:none; }
+  .err { background:var(--card); border-radius:var(--r-card); padding:16px; margin-bottom:16px; }
+  .err b { color:var(--danger); }
+
+  /* 使い方の一覧（下から出る） */
+  .sheet-wrap { position:fixed; inset:0; background:var(--scrim); display:none; align-items:flex-end; z-index:40; }
+  .sheet-wrap.show { display:flex; }
+  .sheet { width:100%; max-width:560px; margin:0 auto; background:var(--bg); border-radius:14px 14px 0 0; padding:8px 16px calc(24px + env(safe-area-inset-bottom)); }
+  .sheet h2 { font-size:17px; text-align:center; margin:8px 0 16px; }
+  .sheet ul { list-style:none; margin:0; padding:0; background:var(--card); border-radius:var(--r-card); overflow:hidden; }
+  .sheet li button { width:100%; text-align:left; min-height:56px; padding:10px 16px; border-top:1px solid var(--line); display:block; }
+  .sheet li:first-child button { border-top:0; }
+  .sheet li small { display:block; color:var(--sub); font-size:13px; }
+  .sheet .close { width:100%; margin-top:12px; min-height:52px; background:var(--card); border-radius:var(--r-card); color:var(--link); font-weight:600; }
+
+  /* 画面ツアー：押す所を光らせ、吹き出しで一言 */
+  .tour-hole { position:fixed; border-radius:12px; box-shadow:0 0 0 9999px var(--scrim); z-index:50; pointer-events:none; transition:all .25s ease; }
+  .tour-tip { position:fixed; left:16px; right:16px; max-width:528px; margin:0 auto; background:var(--card); color:var(--ink); border-radius:var(--r-card); padding:16px; z-index:51; box-shadow:0 8px 24px rgba(0,0,0,.25); }
+  .tour-tip p { margin:0 0 12px; font-size:16px; }
+  .tour-tip .nav { display:flex; align-items:center; gap:8px; }
+  .tour-tip .count { flex:1; font-size:13px; color:var(--sub); }
+  .tour-tip button { min-height:44px; padding:0 14px; border-radius:var(--r-ctl); font-weight:600; font-size:15px; }
+  .tour-tip .next { background:var(--link); color:#fff; }
+  .tour-tip .back { color:var(--link); }
+  .tour-tip .quit { color:var(--sub); }
+
+  @media (prefers-reduced-motion: reduce) { .toast, .tour-hole { transition:none; } }
+  @media (min-width:700px) { main { padding-top:40px; } }
+</style>
+</head>
+<body>
+<div class="boot" id="boot" hidden><span class="spin" aria-hidden="true"></span><span id="bootMsg">今日のシフトを読んでいます</span></div>
+<main id="app">
+  <header>
+    <div class="t">
+      <p class="date num" id="date"></p>
+      <h1 id="shop"></h1>
+    </div>
+    <button class="help" id="helpBtn" aria-label="使い方" data-tour="help">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
+    </button>
+  </header>
+
+  <div id="errBox"></div>
+  <div class="todo" id="todo" data-tour="todo"></div>
+
+  <div class="seg" role="tablist" data-tour="seg">
+    <button role="tab" id="tab-open" data-slot="open"></button>
+    <button role="tab" id="tab-late" data-slot="late"></button>
+  </div>
+
+  <div class="actions">
+    <button class="primary" id="postBtn" data-tour="post">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>
+      <span>X に投稿</span>
+    </button>
+    <p class="why" id="why" hidden></p>
+    <div class="row3" data-tour="spare">
+      <button class="secondary" id="copyBtn">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>文をコピー</button>
+      <button class="secondary" id="saveBtn">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>画像を保存</button>
+      <button class="secondary" id="reloadBtn" data-tour="reload">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg><span id="reloadLabel">読み直す</span></button>
+    </div>
+    <div class="posted" id="posted" data-tour="posted"></div>
+  </div>
+
+  <section class="people" data-tour="people">
+    <h2>載せる人（押すと、この回だけ外せる）</h2>
+    <div class="chips" id="chips"></div>
+    <p class="lack" id="lack" hidden></p>
+  </section>
+
+  <section class="preview" data-tour="preview">
+    <div class="shot"><div class="skel" id="skel"><span style="display:grid;justify-items:center"><span class="spin" aria-hidden="true"></span>画像を作っています</span></div><img id="img" alt="" hidden></div>
+    <div class="body">
+      <textarea class="text" id="text" rows="6" aria-label="投稿する文（そのまま直せる）" data-tour="text"></textarea>
+      <div class="edited" id="editedRow" hidden><span>直した文を使っています</span><button id="textReset">元の文に戻す</button></div>
+      <div class="meta"><span id="eventLine"></span><span class="num" id="count"></span></div>
+    </div>
+  </section>
+
+  <section class="people" style="margin-top:32px">
+    <div class="addph" id="addph" data-tour="addph" hidden>
+      <h3>写真と X の ID（押すと直せる・今日の写真を変えられる）</h3>
+      <ul class="group" id="addphList"></ul>
+      <p class="foot">名前を押してスタッフ番号を入れると、全店の名簿から写真と X の ID を取ります。取れない時は自分で入れます。今日だけ写真を変えることもできます。</p>
+    </div>
+    <input type="file" id="phFile" accept="image/*" hidden>
+  </section>
+
+  <section class="words" data-tour="words">
+    <h2>文の言葉（この店の設定）</h2>
+    <div class="group">
+      <label class="field"><span>開店前の書き出し（文の一番上）</span><input id="w-open" maxlength="60" placeholder="なし" enterkeyhint="next" autocomplete="off"></label>
+      <label class="field"><span>夜の書き出し（文の一番上）</span><input id="w-late" maxlength="60" placeholder="なし（例 まだ間に合います）" enterkeyhint="next" autocomplete="off"></label>
+      <label class="field"><span>締めの一言（文の一番下）</span><input id="w-closer" maxlength="60" placeholder="なし" enterkeyhint="done" autocomplete="off"></label>
+      <label class="field" data-tour="cut"><span>夜の投稿に載せる人</span><select id="w-cut"></select></label>
+    </div>
+    <p class="foot" id="wordsFoot">空にすると付きません。書き終わると自動で保存し、明日からも付きます。</p>
+  </section>
+
+  <footer>
+    <span class="num" id="updated"></span>
+  </footer>
+</main>
+
+<div class="crop" id="crop" role="dialog" aria-label="写真の位置と大きさ" hidden>
+  <div class="crop-bar"><button id="cropCancel">やめる</button><b>位置と大きさ</b><button class="ok" id="cropOk">入れる</button></div>
+  <div class="crop-stage"><canvas id="cropCv" width="600" height="800"></canvas></div>
+  <p class="crop-hint">指で動かして顔を真ん中に。2本の指か下の棒で大きさを変えます</p>
+  <label class="crop-zoom"><span>大きさ</span><input type="range" id="cropZoom" min="1" max="4" step="0.01" value="1"></label>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<div class="sheet-wrap" id="psheet" aria-hidden="true">
+  <div class="sheet" role="dialog" aria-labelledby="psName">
+    <div class="ps-head"><span class="ini" id="psIni" aria-hidden="true"></span><span class="who"><b id="psName"></b><small id="psSub"></small></span></div>
+    <div class="group">
+      <label class="field"><span>スタッフ番号（入れると名簿から X の ID と写真を取る・全店）</span><input id="ps-staff" inputmode="numeric" maxlength="8" placeholder="例 514001" enterkeyhint="next" autocomplete="off"></label>
+      <label class="field"><span>X の ID（名簿から取れない時だけ）</span><input id="ps-x" placeholder="例 @nicobar_miku" enterkeyhint="done" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+    </div>
+    <h3 class="ps-h" id="psGalH">写真（毎日この中から1枚を使う）</h3>
+    <div class="gal" id="psGal"></div>
+    <p class="ps-note" id="psNote"></p>
+    <p class="foot" id="psFoot"></p>
+    <button class="close" id="psClose">閉じる</button>
+  </div>
+</div>
+
+<div class="sheet-wrap" id="sheet" aria-hidden="true">
+  <div class="sheet" role="dialog" aria-label="使い方">
+    <h2>使い方</h2>
+    <ul id="tourList"></ul>
+    <button class="close" id="sheetClose">閉じる</button>
+  </div>
+</div>
+
+<script>
+  // 動かない時に、原因を画面の上に出す（失敗の画面）
+  window.onerror = function (m, f, l, c) { var b = document.getElementById('errBox'); if (b) b.innerHTML = '<div class="err"><b>画面の不具合<\/b><br>' + String(m).replace(/[<]/g, '&lt;') + '（' + l + ':' + c + '）<\/div>'; };
+</script>
+<script src="post_build.js"></script>
+<script>
+(function () {
+  // GAS の画面：サーバーが今日の分を入れて渡す。GitHub Pages の画面：URL の # の後ろ（s＝店番号・k＝店の鍵）から読んで、API で取りに行く
+  var BOOT = (function () { var q = new URLSearchParams(location.hash.slice(1)); return { shop: q.get('s') || '', key: q.get('k') || '', day: null }; })();
+  var API = 'https://script.google.com/macros/s/AKfycbx4gIHCi_QL_Gw9eV8x8luH9sba9__yHoRrwWKUpr4fJuR4WW78vSp6Moe9qn37evnUtw/exec'; // GitHub Pages の画面の時だけ使う（tools/build-pages.mjs が GAS の /exec を入れる）
+  var state = { day: null, slot: 'open', off: { open: {}, late: {} }, png: {}, tpl: null, busy: false };
+  var $ = function (id) { return document.getElementById(id); };
+
+  function pickSlot(day) {
+    // 夜の作成の時刻（17時）を過ぎていて、開店前が出し終わっていれば夜を先に見せる
+    var h = new Date().getHours();
+    var open = day.slots[0];
+    return (h >= 17 || h < 6) && open.postedAt ? 'late' : 'open';
+  }
+  function cur() { return state.day.slots.filter(function (s) { return s.slot === state.slot; })[0]; }
+
+  /** 外した人を除いた、この回の投稿（文も作り直す） */
+  function effective() {
+    var p = cur();
+    var keep = function (s) { var off = state.off[s.slot]; return s.members.filter(function (m) { return !off[m.name]; }); };
+    var q = Object.assign({}, p, { members: keep(p) });
+    if (p.slot === 'late') q.sameAsOpen = XPB.sameNames(keep(state.day.slots[0]), q.members); // 同じ文だと X が2回目をはじく
+    var w = state.day.texts; // 「文の言葉」の欄（打っている途中もすぐ反映）
+    if (w) { q.opener = w[p.slot] || ''; q.closer = w.closer; }
+    q.auto = XPB.buildText(q);
+    q.text = p.edited || q.auto; // 画面で直した文があれば、それを使う
+    return q;
+  }
+
+  // ===== 画像：SVG → PNG（型画像があれば下に敷く） =====
+  function loadImg(src) {
+    return new Promise(function (ok, ng) { var i = new Image(); i.onload = function () { ok(i); }; i.onerror = function () { ng(new Error('画像を作れませんでした')); }; i.src = src; });
+  }
+  function renderPng(p) {
+    var key = p.slot + '|' + p.members.map(function (m) { return m.name; }).join(',');
+    if (state.png[key]) return Promise.resolve(state.png[key]);
+    var W = XPB.IMG_W, H = XPB.IMG_H;
+    var scene = XPB.buildScene(p, !state.tpl);
+    var c = document.createElement('canvas'); c.width = W; c.height = H;
+    var g = c.getContext('2d');
+    var bg = state.tpl ? loadImg(state.tpl) : Promise.resolve(null);
+    // 写真（名簿の縮小版の JPEG）。読めない写真は頭文字の札にする
+    var photos = Promise.all(p.members.map(function (m) { return m.photo ? loadImg('data:image/jpeg;base64,' + m.photo).catch(function () { return null; }) : Promise.resolve(null); }));
+    return Promise.all([bg, photos]).then(function (r) {
+      var b = r[0];
+      if (b) { var s = Math.max(W / b.width, H / b.height); g.drawImage(b, (W - b.width * s) / 2, (H - b.height * s) / 2, b.width * s, b.height * s); }
+      XPB.drawScene(g, scene, r[1]);
+      return new Promise(function (ok, ng) { c.toBlob(function (bl) { bl ? ok(bl) : ng(new Error('画像を作れませんでした')); }, 'image/png'); });
+    }).then(function (blob) {
+      var r = { blob: blob, url: URL.createObjectURL(blob), name: 'x-' + p.shop + '-' + p.date + '-' + p.slot + '.png' };
+      state.png[key] = r;
+      return r;
+    });
+  }
+
+  // ===== 送る部分（指示書 5：後で X API に替える時は、ここを「サーバーへ送る」に差し替える） =====
+  var Sender = {
+    intentUrl: function (text) { return 'https://x.com/intent/tweet?text=' + encodeURIComponent(text); },
+    canShareFile: function (file) { try { return !!(navigator.canShare && navigator.canShare({ files: [file] })); } catch (e) { return false; } },
+    /** 画像と文を共有の画面へ。ダメなら文入りの X の投稿画面を開く（画像は長押しで保存） */
+    share: function (png, text) {
+      copyText(text); // iOS は文を落とすことがあるので先にコピー（X で空なら貼るだけ）
+      var file = new File([png.blob], png.name, { type: 'image/png' });
+      if (Sender.canShareFile(file)) {
+        return navigator.share({ files: [file], text: text }).then(function () { return 'shared'; }, function (e) {
+          if (e && e.name === 'AbortError') return 'cancelled';
+          return Sender.openIntent(text);
+        });
+      }
+      return Promise.resolve(Sender.openIntent(text));
+    },
+    openIntent: function (text) { window.open(Sender.intentUrl(text), '_blank', 'noopener'); return 'intent'; },
+  };
+
+  function copyText(text) {
+    var ok = false;
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length);
+      ok = document.execCommand('copy'); ta.remove();
+    } catch (e) { ok = false; }
+    if (!ok && navigator.clipboard) { navigator.clipboard.writeText(text).catch(function () {}); ok = true; }
+    return ok;
+  }
+
+  // ===== 画面を描く =====
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/[<]/g, '&lt;').replace(/>/g, '&gt;'); }
+  function fmtDate(ymd) { var p = ymd.split('-').map(Number); return p[1] + '/' + p[2] + '(' + XPB.dowOf(ymd) + ') の投稿'; }
+  function draw() {
+    var d = state.day, p = effective();
+    $('date').innerHTML = fmtDate(d.date) + (d.stage === 'test' ? '<span class="stage">テスト中<\/span>' : '');
+    $('shop').textContent = d.shopName;
+    var left = d.slots.filter(function (s) { return !s.postedAt; }).length;
+    var todo = $('todo');
+    todo.className = 'todo ' + (left ? 'need' : 'done');
+    todo.innerHTML = left
+      ? '<span class="mark">!<\/span><span>まだ出していない投稿 ' + left + '件<br><span class="sub">' + d.slots.filter(function (s) { return !s.postedAt; }).map(function (s) { return XPB.SLOT_LABEL[s.slot]; }).join('・') + 'の分<\/span><\/span>'
+      : '<span class="mark">✓<\/span><span>今日の分は全部出しました<\/span>';
+    ['open', 'late'].forEach(function (slot) {
+      var s = d.slots.filter(function (x) { return x.slot === slot; })[0];
+      var b = $('tab-' + slot);
+      b.setAttribute('aria-selected', String(slot === state.slot));
+      var label = slot === 'open' ? '開店前' : '夜（' + XPB.publicTime(d.lateFrom) + '〜）';
+      b.innerHTML = '<span class="st ' + (s.postedAt ? 'done' : 'need') + '" aria-hidden="true">' + (s.postedAt ? '✓' : '') + '<\/span>' + label + '<span class="sr" style="position:absolute;left:-9999px">' + (s.postedAt ? ' 投稿済み' : ' まだ') + '<\/span>';
+    });
+    drawText(p);
+    $('eventLine').textContent = d.event ? 'イベント：' + d.event : '';
+    // 載せる人
+    var all = cur().members, off = state.off[state.slot];
+    $('chips').innerHTML = all.length ? '' : '<span class="why" style="text-align:left">' + (d.note || (state.slot === 'late' ? XPB.publicTime(d.lateFrom) + 'より後まで居る人がいない' : '今日のシフトに名前が無い')) + '<\/span>';
+    all.forEach(function (m) {
+      var c = document.createElement('button');
+      c.className = 'chip' + (off[m.name] ? ' off' : '');
+      c.setAttribute('aria-pressed', String(!off[m.name]));
+      c.innerHTML = (m.photo && m.xId ? '' : '<span class="no" aria-hidden="true"><\/span>') + esc(m.name + ' ' + m.start + '–' + m.end);
+      c.onclick = function () { off[m.name] = !off[m.name]; draw(); };
+      $('chips').appendChild(c);
+    });
+    // 写真・X の ID が無い人（開店前の全員から。押すとその人の画面）
+    fillLack(state.day.slots[0].members); // 全員（写真・X の ID が無い人は印）
+    $('lack').hidden = true;
+    // 押せるか
+    var none = !p.members.length;
+    $('postBtn').disabled = none;
+    $('why').hidden = !none;
+    $('why').textContent = none ? '載せる人がいないので出せません。シフト表を直したら「読み直す」' : '';
+    var s = cur();
+    $('posted').innerHTML = s.postedAt
+      ? '<span class="ok" aria-hidden="true">✓<\/span><span class="num">' + s.postedAt + ' に投稿済み<\/span><button id="undoBtn">取り消す<\/button>'
+      : '<span>投稿したら、ここに時刻が出ます<\/span>';
+    if (s.postedAt) $('undoBtn').onclick = function () { mark(false); };
+    $('updated').textContent = d.builtAt.slice(11, 16) + ' にシフトを読んだ';
+    drawImage(p);
+  }
+
+  function drawText(p) {
+    var ta = $('text');
+    if (document.activeElement !== ta) ta.value = p.text;
+    fitText();
+    $('editedRow').hidden = !cur().edited;
+    countText(ta.value);
+  }
+  function fitText() { var ta = $('text'); ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; }
+  function countText(t) {
+    var n = XPB.xLength(t);
+    $('count').innerHTML = n > XPB.X_LIMIT ? '<span class="over">' + n + ' / ' + XPB.X_LIMIT + '（長すぎ）<\/span>' : n + ' / ' + XPB.X_LIMIT;
+  }
+
+  // ===== 文の言葉（店の設定シートに保存。ツアーの中では保存しない） =====
+  var WORDS = [['w-open', 'open'], ['w-late', 'late'], ['w-closer', 'closer']];
+  function fillWords() {
+    var w = state.day.texts || { open: '', late: '', closer: '' };
+    WORDS.forEach(function (x) { $(x[0]).value = w[x[1]] || ''; });
+    var sel = $('w-cut'), cut = state.day.lateFrom || XPB.DEFAULT_LATE_FROM, opts = [];
+    for (var m = 19 * 60; m <= 26 * 60; m += 30) opts.push(Math.floor(m / 60) + ':' + (m % 60 ? '30' : '00'));
+    if (opts.indexOf(cut) < 0) opts.push(cut);
+    sel.innerHTML = opts.map(function (t) { return '<option value="' + t + '"' + (t === cut ? ' selected' : '') + '>' + XPB.publicTime(t) + ' より後まで居る人<\/option>'; }).join('');
+  }
+  function wordsFoot(msg, cls) { $('wordsFoot').innerHTML = msg ? '<span class="' + (cls || '') + '">' + msg + '<\/span>' : '空にすると付きません。書き終わると自動で保存し、明日からも付きます。'; }
+  function saveWords(patch) {
+    if (tour) return;
+    wordsFoot('保存しています…', 'saving');
+    return run('apiSaveText', BOOT.shop, BOOT.key, patch).then(function (d) {
+      if (d) { state.day = d; state.png = {}; draw(); fillWords(); }
+      wordsFoot('保存しました');
+      setTimeout(function () { wordsFoot(''); }, 2500);
+    }).catch(function (e) { wordsFoot(''); toast('保存できませんでした：' + e.message); });
+  }
+  WORDS.forEach(function (x, i) {
+    var el = $(x[0]), saved = null;
+    el.addEventListener('focus', function () { saved = el.value; setTimeout(function () { el.scrollIntoView({ block: 'center' }); }, 300); });
+    el.addEventListener('input', function () {
+      if (!state.day.texts) state.day.texts = { open: '', late: '', closer: '' };
+      state.day.texts[x[1]] = el.value.trim();
+      if (x[1] !== 'closer' && x[1] !== state.slot) { state.slot = x[1]; draw(); } else drawText(effective());
+    });
+    el.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' || e.isComposing) return; // 変換の確定の Enter は使わない
+      e.preventDefault();
+      var next = WORDS[i + 1]; if (next) $(next[0]).focus(); else el.blur();
+    });
+    el.addEventListener('blur', function () {
+      if (saved === null || el.value.trim() === saved.trim()) return;
+      var patch = {}; patch[x[1]] = el.value.trim(); saved = null;
+      saveWords(patch);
+    });
+  });
+  $('w-cut').addEventListener('change', function () { state.slot = 'late'; saveWords({ lateFrom: $('w-cut').value }); });
+
+  function drawImage(p) {
+    var img = $('img'), skel = $('skel');
+    skel.hidden = false; skel.innerHTML = '<span style="display:grid;justify-items:center"><span class="spin" aria-hidden="true"><\/span>画像を作っています<\/span>';
+    renderPng(p).then(function (r) {
+      if (effective().slot !== p.slot) return;
+      img.src = r.url; img.alt = p.shopName + ' ' + XPB.SLOT_LABEL[p.slot] + 'の出勤の画像'; img.hidden = false; skel.hidden = true;
+    }).catch(function (e) { skel.textContent = e.message + '（「読み直す」を押す）'; img.hidden = true; });
+  }
+
+  var toastTimer;
+  function toast(msg) { var t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.remove('show'); }, 4200); }
+  function showErr(msg) { $('errBox').innerHTML = msg ? '<div class="err"><b>読めませんでした<\/b><br>' + msg + '<br>前に読んだ内容のまま表示しています。<\/div>' : ''; }
+
+  function run(fn) {
+    var args = [].slice.call(arguments, 1);
+    if (window.google && google.script && google.script.run) {
+      return new Promise(function (ok, ng) { google.script.run.withSuccessHandler(ok).withFailureHandler(function (e) { ng(new Error(e && e.message || String(e))); })[fn].apply(null, args); });
+    }
+    // GitHub Pages の画面：GAS の doPost（JSON）。text/plain にして、ブラウザの前もっての確かめ（preflight）を出さない
+    return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: fn, args: args }) })
+      .then(function (r) { if (!r.ok) throw new Error('つながりませんでした（' + r.status + '）'); return r.json(); })
+      .then(function (j) { if (!j.ok) throw new Error(j.error || '失敗しました'); return j.data; },
+        function (e) { throw new Error(/fetch|network|load/i.test(e.message) ? '電波が弱いか、つながりませんでした。もう一度押してください' : e.message); });
+  }
+
+  function mark(on) {
+    var s = cur(), slot = s.slot;
+    return run('apiMarkPosted', BOOT.shop, BOOT.key, state.day.date, slot, on).then(function (t) {
+      state.day.slots.forEach(function (x) { if (x.slot === slot) x.postedAt = t; });
+      draw();
+      if (!on) toast('投稿済みの印を外しました');
+    }).catch(function (e) { toast('印を付けられませんでした：' + e.message); });
+  }
+
+  // ===== 押した時 =====
+  $('tab-open').onclick = function () { state.slot = 'open'; draw(); };
+  $('tab-late').onclick = function () { state.slot = 'late'; draw(); };
+
+  $('postBtn').onclick = function () {
+    if (state.busy) return;
+    var p = effective();
+    var key = p.slot + '|' + p.members.map(function (m) { return m.name; }).join(',');
+    var png = state.png[key];
+    if (!png) { toast('画像を作っています。少し待ってもう一度押してください'); return; }
+    state.busy = true;
+    // 共有の画面は「押した直後」に呼ぶ必要がある（iOS）。画像は先に作ってある物を使う
+    Sender.share(png, p.text).then(function (r) {
+      if (r === 'cancelled') { toast('やめました（投稿していません）'); return; }
+      if (r === 'shared') toast('X を選んで「ポスト」を押せば完了。文が空なら長押しで貼り付け');
+      else toast('X の投稿画面を開きました。画像は上の画像を長押しで保存して付けてください');
+      return mark(true);
+    }).finally(function () { state.busy = false; });
+  };
+
+  $('copyBtn').onclick = function () { toast(copyText(effective().text) ? '文をコピーしました' : 'コピーできませんでした。文を長押しで選んでください'); };
+  $('saveBtn').onclick = function () {
+    var p = effective();
+    renderPng(p).then(function (png) {
+      var file = new File([png.blob], png.name, { type: 'image/png' });
+      if (Sender.canShareFile(file)) return navigator.share({ files: [file] }).then(function () { toast('「画像を保存」を選ぶと写真に入ります'); }, function () {});
+      var a = document.createElement('a'); a.href = png.url; a.download = png.name; document.body.appendChild(a); a.click(); a.remove();
+      toast('保存できない時は、上の画像を長押しで保存してください');
+    });
+  };
+
+  $('reloadBtn').onclick = function () {
+    $('reloadBtn').disabled = true; $('reloadLabel').innerHTML = '<span class="spin" aria-hidden="true"><\/span> 読んでいます';
+    run('apiDay', BOOT.shop, BOOT.key).then(function (d) { state.day = d; state.png = {}; showErr(''); draw(); fillWords(); toast('シフトを読み直しました'); })
+      .catch(function (e) { showErr(e.message); })
+      .finally(function () { $('reloadBtn').disabled = false; $('reloadLabel').textContent = '読み直す'; });
+  };
+
+  // ===== 文をそのまま直す（直した文はその日のその回だけ。空にするか「元の文に戻す」で自動の文） =====
+  var textSaved = null;
+  $('text').addEventListener('focus', function () { textSaved = cur().edited || ''; });
+  $('text').addEventListener('input', function () {
+    var v = this.value, auto = effective().auto;
+    cur().edited = v.trim() === auto.trim() ? '' : v;
+    fitText(); countText(v); $('editedRow').hidden = !cur().edited;
+  });
+  $('text').addEventListener('blur', function () {
+    var v = cur().edited || '';
+    if (textSaved === null || v === textSaved) return;
+    textSaved = null;
+    if (!v) { this.value = effective().text; fitText(); countText(this.value); }
+    saveDraft(v);
+  });
+  function saveDraft(v) {
+    if (tour) return;
+    run('apiSaveDraft', BOOT.shop, BOOT.key, state.day.date, state.slot, v).then(function () { toast(v ? '直した文を保存しました' : '元の文に戻しました'); })
+      .catch(function (e) { toast('保存できませんでした：' + e.message); });
+  }
+  $('textReset').onclick = function () { cur().edited = ''; drawText(effective()); saveDraft(''); };
+
+  // ===== 写真・X の ID が無い人 → その人の画面（写真を入れる・X の ID・スタッフ番号） =====
+  function iniHtml(m) { return m && m.photo ? '<img alt="" src="data:image/jpeg;base64,' + m.photo + '">' : esc(Array.from((m && m.name) || '')[0] || ''); }
+  function lackLabel(m) { var l = [!m.photo ? '写真なし' : '', !m.xId ? 'X の ID なし' : ''].filter(Boolean).join('・'); return (l ? '<span style="color:var(--warn)">● <\/span>' + l : esc(m.xId)) + (m.photoCount > 1 ? '・写真' + m.photoCount + '枚' : ''); }
+  function fillLack(list) {
+    var ul = $('addphList'); ul.innerHTML = '';
+    $('addph').hidden = !list.length;
+    list.forEach(function (m) {
+      var li = document.createElement('li'), b = document.createElement('button');
+      b.innerHTML = '<span class="ini" aria-hidden="true">' + iniHtml(m) + '<\/span><span class="nm">' + esc(m.name) + '<small>' + lackLabel(m) + '<\/small><\/span>'
+        + '<svg class="chev" width="10" height="16" viewBox="0 0 10 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 2l6 6-6 6"/><\/svg>';
+      b.onclick = function () { openPerson(m.name); };
+      li.appendChild(b); ul.appendChild(li);
+    });
+  }
+  var ps = null; // 開いている人の名前と、欄の元の値
+  function personOf(name) { return state.day.slots[0].members.filter(function (m) { return m.name === name; })[0] || { name: name }; }
+  function fillPerson() {
+    var m = personOf(ps.name);
+    $('psIni').innerHTML = iniHtml(m);
+    $('psName').textContent = m.name;
+    $('psSub').textContent = m.castName ? '名簿：' + m.castName + (m.id ? '（' + m.id + '）' : '') : '名簿とつながっていない';
+    $('ps-x').value = m.xId || ''; $('ps-staff').value = m.staffId || '';
+    ps.x = $('ps-x').value; ps.staff = $('ps-staff').value;
+  }
+  function psFoot(msg, err, busy) { $('psFoot').innerHTML = (busy ? '<span class="spin" aria-hidden="true"><\/span> ' : '') + esc(msg || ''); $('psFoot').className = 'foot' + (err ? ' err' : ''); }
+  function openPerson(name) {
+    if (tour) return;
+    ps = { name: name, photos: null }; fillPerson(); psFoot(''); renderGal(); loadPhotos();
+    $('psheet').classList.add('show'); $('psheet').setAttribute('aria-hidden', 'false');
+  }
+  function closePerson() { $('psheet').classList.remove('show'); $('psheet').setAttribute('aria-hidden', 'true'); ps = null; }
+  $('psClose').onclick = closePerson;
+  $('psheet').addEventListener('click', function (e) { if (e.target === this) closePerson(); });
+  // キーボードが出ても欄を隠さない（見えている高さに合わせる）
+  if (window.visualViewport) visualViewport.addEventListener('resize', function () { $('psheet').style.height = visualViewport.height + 'px'; $('psheet').style.top = visualViewport.offsetTop + 'px'; });
+  function applyDay(d) { state.day = d; state.png = {}; draw(); if (ps) fillPerson(); }
+  // その人の分だけ直す（サーバーから全部を読み直さない＝速い）
+  function patchPerson(name, info) {
+    state.day.slots.forEach(function (s) { s.members.forEach(function (m) {
+      if (m.name !== name) return;
+      Object.keys(info).forEach(function (k) { m[k] = k === 'xId' ? XPB.xHandle(info[k]) : info[k]; });
+    }); });
+    state.png = {}; draw(); if (ps && ps.name === name) fillPerson();
+  }
+  function snapPerson(name) { var m = personOf(name); return { id: m.id, staffId: m.staffId, castName: m.castName, xId: m.xId, photo: m.photo, photoId: m.photoId, photoCount: m.photoCount, photoPinned: m.photoPinned }; }
+  // スタッフ番号で名簿から取れた物・取れなかった物（取れなかった物は自分で入れる）
+  function staffResult(m) {
+    var miss = [!m.photo ? '写真' : '', !m.xId ? 'X の ID' : ''].filter(Boolean);
+    return '名簿の ' + (m.castName || '人') + ' と結びました。' + (miss.length ? miss.join('と') + 'は名簿に無いので、ここで入れてください' : '写真と X の ID も取りました');
+  }
+  // 先に画面を直し（すぐ反映）、裏で保存。失敗したら元に戻す。スタッフ番号は名簿を引くので待つ
+  function savePerson(patch, okMsg, local) {
+    var name = ps.name, before = snapPerson(name);
+    if (local) patchPerson(name, local);
+    psFoot(local ? '保存しています' : '名簿を見ています', false, true);
+    return run('apiPerson', BOOT.shop, BOOT.key, name, patch).then(function (info) {
+      patchPerson(name, info); if (ps && ps.name === name) psFoot(typeof okMsg === 'function' ? okMsg(personOf(name)) : okMsg);
+    }).catch(function (e) { patchPerson(name, before); if (ps && ps.name === name) psFoot(e.message, true); });
+  }
+  [['ps-staff', 'ps-x'], ['ps-x', null]].forEach(function (x) {
+    var el = $(x[0]);
+    el.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' || e.isComposing) return;
+      e.preventDefault(); if (x[1]) $(x[1]).focus(); else el.blur();
+    });
+    el.addEventListener('blur', function () {
+      if (!ps) return;
+      var v = el.value.trim();
+      if (x[0] === 'ps-x' && v !== ps.x) { ps.x = v; savePerson({ xId: v }, v ? 'X の ID を保存しました' : 'X の ID を外しました', v ? { xId: v } : null); }
+      if (x[0] === 'ps-staff' && v !== ps.staff) { ps.staff = v; savePerson({ staffId: v }, v ? staffResult : 'スタッフ番号を外しました'); }
+    });
+  });
+  // ===== その人の写真の一覧（足す・外す・位置を直す） =====
+  function loadPhotos() {
+    var name = ps.name;
+    run('apiPhotos', BOOT.shop, BOOT.key, name).then(function (list) { if (ps && ps.name === name) { ps.photos = list; renderGal(); } })
+      .catch(function (e) { if (ps && ps.name === name) { ps.photos = []; renderGal(); psFoot('写真を読めませんでした：' + e.message, true); } });
+  }
+  function renderGal() {
+    var g = $('psGal'); g.innerHTML = '';
+    if (!ps.photos) { g.innerHTML = '<div class="gal-empty"><span class="spin" aria-hidden="true"><\/span>写真を読んでいます<\/div>'; $('psNote').textContent = ''; return; }
+    var m = personOf(ps.name), base = ps.photos.filter(function (p) { return p.kind !== 'today'; }).length;
+    $('psGalH').textContent = '写真 ' + base + '枚（毎日この中から1枚。押すと今日はその写真）';
+    ps.photos.forEach(function (p) {
+      var t = document.createElement('div'); t.className = 'tile' + (p.today ? ' on' : '') + (p.busy ? ' busy' : '');
+      var b = document.createElement('button'); b.className = 'img'; b.setAttribute('aria-label', '今日はこの写真を使う');
+      b.innerHTML = '<img alt="" src="data:image/jpeg;base64,' + p.b64 + '">';
+      b.onclick = function () { if (!p.busy && !p.today) pickToday(p); };
+      t.appendChild(b);
+      if (p.busy) { var w = document.createElement('span'); w.className = 'wait'; w.innerHTML = '<span class="spin" aria-hidden="true"><\/span>'; t.appendChild(w); }
+      else {
+        if (p.today || p.kind === 'today') { var tg = document.createElement('span'); tg.className = 'tag'; tg.textContent = p.kind === 'today' ? '今日だけ' : '今日'; t.appendChild(tg); }
+        var e = document.createElement('button'); e.className = 'edit'; e.setAttribute('aria-label', '位置と大きさを直して今日だけ使う');
+        e.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/><\/svg>';
+        e.onclick = function () { openCrop('data:image/jpeg;base64,' + p.b64).catch(function (er) { psFoot(er.message, true); }); };
+        t.appendChild(e);
+      }
+      g.appendChild(t);
+    });
+    var add = document.createElement('button'); add.className = 'tile add';
+    add.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/><\/svg><span>今日だけの写真<\/span>';
+    add.onclick = function () { $('phFile').value = ''; $('phFile').click(); };
+    g.appendChild(add);
+    $('psNote').innerHTML = (m.photoPinned ? '今日は選んだ写真を使います。<button id="psAuto">いつもの選び方に戻す<\/button><br>' : '')
+      + 'ここで変えるのは今日の投稿だけ。いつもの写真を足す・消すのは<a href="https://widec-cast-app.web.app" target="_blank" rel="noopener">キャストアプリ<\/a>の「写真」で（本人か責任者）。';
+    if (m.photoPinned) $('psAuto').onclick = function () { pickToday(null); };
+  }
+  function photoDone(name, r) { patchPerson(name, r.info); if (ps && ps.name === name) { ps.photos = r.photos; renderGal(); } }
+  function pickToday(p) {
+    var name = ps.name;
+    if (p) { ps.photos.forEach(function (x) { x.today = x === p; }); patchPerson(name, { photo: p.b64, photoId: p.id, photoPinned: true }); renderGal(); }
+    psFoot(p ? '保存しています' : '戻しています', false, true);
+    run('apiPickToday', BOOT.shop, BOOT.key, name, p ? p.id : '').then(function (r) { photoDone(name, r); if (ps && ps.name === name) psFoot(p ? '今日はこの写真を使います' : 'いつもの選び方に戻しました'); })
+      .catch(function (e) { if (ps && ps.name === name) { loadPhotos(); psFoot(e.message, true); } });
+  }
+
+  // ===== 写真の位置と大きさ（3:4 の枠。指で動かす・2本の指か棒で大きさ）→ 480×640 の JPEG で入れる =====
+  var crop = null;
+  function openCrop(src) {
+    return new Promise(function (ok, ng) {
+      var img = new Image();
+      img.onload = function () {
+        crop = { img: img, zoom: 1, ox: 0, oy: 0, pts: {}, base: Math.max(600 / img.naturalWidth, 800 / img.naturalHeight) };
+        $('cropZoom').value = 1; $('crop').hidden = false; drawCrop(); ok();
+      };
+      img.onerror = function () { ng(new Error('この写真は読めませんでした。別の写真を選んでください')); };
+      img.src = src;
+    });
+  }
+  function clampCrop() {
+    var s = crop.base * crop.zoom, w = crop.img.naturalWidth * s, h = crop.img.naturalHeight * s;
+    var mx = Math.max(0, (w - 600) / 2), my = Math.max(0, (h - 800) / 2);
+    crop.ox = Math.max(-mx, Math.min(mx, crop.ox)); crop.oy = Math.max(-my, Math.min(my, crop.oy));
+  }
+  function paintCrop(ctx, W, H) {
+    var k = W / 600, s = crop.base * crop.zoom * k, w = crop.img.naturalWidth * s, h = crop.img.naturalHeight * s;
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+    ctx.drawImage(crop.img, (W - w) / 2 + crop.ox * k, (H - h) / 2 + crop.oy * k, w, h);
+  }
+  function drawCrop() {
+    clampCrop();
+    var cv = $('cropCv'), ctx = cv.getContext('2d');
+    paintCrop(ctx, 600, 800);
+    ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1.5; // 3分割の線（顔の位置の目安）
+    [200, 400].forEach(function (x) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 800); ctx.stroke(); });
+    [800 / 3, 1600 / 3].forEach(function (y) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(600, y); ctx.stroke(); });
+  }
+  function closeCrop() { $('crop').hidden = true; crop = null; }
+  (function () {
+    var cv = $('cropCv'), last = null, dist = 0;
+    var scale = function () { return 600 / cv.getBoundingClientRect().width; };
+    var two = function () { var p = Object.keys(crop.pts).map(function (k) { return crop.pts[k]; }); return p.length >= 2 ? Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) : 0; };
+    cv.addEventListener('pointerdown', function (e) { if (!crop) return; cv.setPointerCapture(e.pointerId); crop.pts[e.pointerId] = { x: e.clientX, y: e.clientY }; last = { x: e.clientX, y: e.clientY }; dist = two(); });
+    cv.addEventListener('pointermove', function (e) {
+      if (!crop || !crop.pts[e.pointerId]) return;
+      crop.pts[e.pointerId] = { x: e.clientX, y: e.clientY };
+      var d = two();
+      if (d && dist) { crop.zoom = Math.max(1, Math.min(4, crop.zoom * d / dist)); dist = d; $('cropZoom').value = crop.zoom; }
+      else if (last) { var k = scale(); crop.ox += (e.clientX - last.x) * k; crop.oy += (e.clientY - last.y) * k; }
+      last = { x: e.clientX, y: e.clientY };
+      drawCrop();
+    });
+    var up = function (e) { if (!crop) return; delete crop.pts[e.pointerId]; dist = two(); last = null; };
+    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+    $('cropZoom').addEventListener('input', function () { if (crop) { crop.zoom = Number(this.value); drawCrop(); } });
+  })();
+  $('cropCancel').onclick = closeCrop;
+  $('cropOk').onclick = function () {
+    if (!crop || !ps) return;
+    var c = document.createElement('canvas'); c.width = 450; c.height = 600;
+    paintCrop(c.getContext('2d'), 450, 600);
+    var b64 = c.toDataURL('image/jpeg', 0.8).split(',')[1], name = ps.name;
+    closeCrop();
+    // すぐ一覧と画像に出す（保存は裏で）
+    if (ps.photos) { ps.photos = ps.photos.filter(function (p) { return p.kind !== 'today'; }); ps.photos.forEach(function (p) { p.today = false; }); ps.photos.unshift({ id: 'tmp', kind: 'today', b64: b64, today: true, busy: true }); renderGal(); }
+    patchPerson(name, { photo: b64, photoPinned: true });
+    psFoot('保存しています', false, true);
+    run('apiUploadPhoto', BOOT.shop, BOOT.key, name, b64).then(function (r) {
+      photoDone(name, r); if (ps && ps.name === name) psFoot('今日だけこの写真を使います。明日はいつもの写真に戻ります');
+    }).catch(function (e) {
+      if (ps && ps.name === name) { loadPhotos(); psFoot('入れられませんでした：' + e.message, true); } else toast('写真を入れられませんでした：' + e.message);
+    });
+  };
+  $('phFile').addEventListener('change', function () {
+    var f = this.files && this.files[0];
+    if (!f || !ps) return;
+    var url = URL.createObjectURL(f);
+    openCrop(url).catch(function (e) { psFoot(e.message, true); }).finally(function () { setTimeout(function () { URL.revokeObjectURL(url); }, 60000); });
+  });
+
+  // ===== 使い方（画面ツアー）。ツアーの中では何も書き換えない =====
+  var TOURS = [
+    { title: '今日の出勤を X に出す', hint: '文と画像は自動。押すだけ', steps: [
+      ['todo', 'まだ出していない投稿がここに出ます。0件になれば今日の分は終わりです。'],
+      ['seg', '開店前と夜の2回あります。押して切り替えます。'],
+      ['preview', 'シフトから画像と文が自動でできています。名前と時間は開くたびにシフトから読み直します。'],
+      ['post', '「X に投稿」を押して、出てきた画面で X を選びます。X で「ポスト」を押せば完了です。'],
+      ['posted', '出し終わると時刻が付きます。間違えた時は「取り消す」。'],
+    ] },
+    { title: 'うまく出ない時', hint: '画像だけ・文だけになった時', steps: [
+      ['post', '文はいつも先にコピーしてあります。X で文が空なら、入力欄を長押しして貼り付けます。'],
+      ['spare', '画像が付かない時は「画像を保存」で写真に入れて、X で写真を選びます。'],
+      ['reload', 'シフトを直した後は「読み直す」で新しい内容になります。'],
+    ] },
+    { title: '載せる人を外す', hint: '店長など、出したくない人がいる時', steps: [
+      ['people', '名前を押すと、この回だけ外せます。もう一度押すと戻ります。'],
+      ['preview', '外すと画像と文がすぐに作り直されます。いつも外す人は、店の設定シートの「載せない名前」に書きます（本部に頼む）。'],
+    ] },
+    { title: '写真・X の ID を足す', hint: '頭文字だけの人・@ が付かない人・出張の人', steps: [
+      ['addph', '写真か X の ID が無い人がここに出ます。名前を押すと、その人の画面が開きます。'],
+      ['addph', 'まずスタッフ番号（例 514001）を入れます。全店の名簿から写真と X の ID を自動で取ります。取れなかった物だけ、X の ID や写真を自分で入れます。'],
+      ['addph', '「写真を入れる」を押して、スマホの写真から選びます。初めての時、iPhone が「写真」や「カメラ」を使ってよいか聞いてきたら「許可」を押します。'],
+      ['preview', '入れるとすぐ画像と文に入ります。一度入れれば次からも使われます。'],
+    ] },
+    { title: '今日の写真を変える', hint: '今日だけ別の写真にしたい時', steps: [
+      ['addph', '名前を押すと、その人の写真が全部出ます。毎日この中から1枚が選ばれます（同じ日は同じ写真）。'],
+      ['addph', '写真を押すと、今日はその写真を使います。右下の印で位置と大きさを直せます。'],
+      ['addph', '「今日だけの写真」でスマホの写真から入れられます。ここで変えるのは今日の投稿だけで、明日はいつもの写真に戻ります。'],
+      ['addph', 'いつもの写真を足す・消すのは、キャストアプリの「写真」で（本人か責任者）。'],
+    ] },
+    { title: '文を直す', hint: '投稿する文を自分の言葉に変えたい時', steps: [
+      ['text', '文はそのまま押して直せます。直した文はその日のその回だけ使われ、自動で保存されます。'],
+      ['text', '名前を外した時やシフトを直した時は、文は自動で変わりません。「元の文に戻す」で作り直します。'],
+    ] },
+    { title: '文の言葉を変える', hint: '一番上・一番下に付ける言葉と、夜に載せる人', steps: [
+      ['words', '文の一番上（書き出し）と一番下（締めの一言）に付ける言葉です。開店前と夜で別々に書けます。空にすると付きません。'],
+      ['preview', '打つとすぐ上の文に入ります。書き終わると自動で保存され、明日からもこの言葉が付きます。'],
+      ['cut', '夜の投稿に載せる人を、何時より後まで居る人にするかを選べます。'],
+    ] },
+  ];
+  var tour = null;
+  function openSheet() {
+    var ul = $('tourList'); ul.innerHTML = '';
+    TOURS.forEach(function (t, i) {
+      var li = document.createElement('li'), b = document.createElement('button');
+      b.innerHTML = t.title + '<small>' + t.hint + '<\/small>';
+      b.onclick = function () { closeSheet(); startTour(i); };
+      li.appendChild(b); ul.appendChild(li);
+    });
+    $('sheet').classList.add('show'); $('sheet').setAttribute('aria-hidden', 'false');
+  }
+  function closeSheet() { $('sheet').classList.remove('show'); $('sheet').setAttribute('aria-hidden', 'true'); }
+  $('helpBtn').onclick = openSheet;
+  $('sheetClose').onclick = closeSheet;
+  $('sheet').onclick = function (e) { if (e.target === $('sheet')) closeSheet(); };
+
+  function startTour(i) {
+    endTour();
+    tour = { t: TOURS[i], n: 0, hole: document.createElement('div'), tip: document.createElement('div') };
+    tour.hole.className = 'tour-hole'; tour.tip.className = 'tour-tip'; tour.tip.setAttribute('role', 'dialog');
+    document.body.appendChild(tour.hole); document.body.appendChild(tour.tip);
+    showStep();
+  }
+  function showStep() {
+    var st = tour.t.steps[tour.n], el = document.querySelector('[data-tour="' + st[0] + '"]');
+    if (!el || !el.offsetParent) el = document.querySelector('[data-tour="people"]'); // 隠れている所（写真が無い人が0人など）は、すぐ上のまとまりを光らせる
+    el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    setTimeout(function () {
+      if (!tour) return;
+      var r = el.getBoundingClientRect(), pad = 6;
+      Object.assign(tour.hole.style, { top: (r.top - pad) + 'px', left: (r.left - pad) + 'px', width: (r.width + pad * 2) + 'px', height: (r.height + pad * 2) + 'px' });
+      var last = tour.n === tour.t.steps.length - 1;
+      tour.tip.innerHTML = '<p>' + st[1] + '<\/p><div class="nav"><span class="count num">' + (tour.n + 1) + ' / ' + tour.t.steps.length + '<\/span>'
+        + '<button class="quit">やめる<\/button>' + (tour.n ? '<button class="back">戻る<\/button>' : '') + '<button class="next">' + (last ? '終わる' : '次へ') + '<\/button><\/div>';
+      var below = r.bottom + 200 < innerHeight;
+      tour.tip.style.top = below ? (r.bottom + 16) + 'px' : 'auto';
+      tour.tip.style.bottom = below ? 'auto' : Math.max(16, innerHeight - r.top + 16) + 'px';
+      if (!below && innerHeight - r.top + 16 + 160 > innerHeight) { tour.tip.style.bottom = '16px'; }
+      tour.tip.querySelector('.quit').onclick = endTour;
+      tour.tip.querySelector('.next').onclick = function () { if (last) endTour(); else { tour.n++; showStep(); } };
+      var bk = tour.tip.querySelector('.back'); if (bk) bk.onclick = function () { tour.n--; showStep(); };
+      tour.tip.querySelector('.next').focus();
+    }, 320);
+  }
+  function endTour() { if (!tour) return; tour.hole.remove(); tour.tip.remove(); tour = null; }
+
+  // ===== 始める =====
+  function start(day) {
+    state.day = day; state.slot = pickSlot(day);
+    $('boot').hidden = true; $('app').hidden = false;
+    fillWords();
+    draw();
+    if (day.hasTemplate) run('apiTemplate', BOOT.shop, BOOT.key).then(function (u) { state.tpl = u || null; state.png = {}; draw(); }).catch(function () {});
+    // GAS の画面からは、帯の無い新しい画面へ（新しい入口が決まっている時だけ）
+    if (window.google && google.script && day.pageUrl) {
+      var a = document.createElement('a'); a.className = 'newpage'; a.target = '_top'; a.rel = 'noopener';
+      a.href = day.pageUrl + '#s=' + encodeURIComponent(BOOT.shop) + '&k=' + encodeURIComponent(BOOT.key);
+      a.textContent = '上の帯が出ない新しい画面で開く（ホーム画面にはこちらを追加）';
+      $('errBox').parentNode.insertBefore(a, $('errBox'));
+    }
+  }
+  if (BOOT.day) start(BOOT.day);
+  else {
+    $('app').hidden = true; $('boot').hidden = false;
+    var bootTry = function () {
+      if (!BOOT.shop || !BOOT.key) { $('bootMsg').textContent = '店の専用の URL から開いてください（本部からもらった URL）'; $('boot').querySelector('.spin').hidden = true; return; }
+      run('apiDay', BOOT.shop, BOOT.key).then(start).catch(function (e) {
+        $('boot').querySelector('.spin').hidden = true;
+        $('bootMsg').innerHTML = '読めませんでした：' + esc(e.message) + '<br><button id="bootRetry" style="color:var(--link);min-height:44px;font-weight:600">もう一度</button>';
+        $('bootRetry').onclick = function () { $('boot').querySelector('.spin').hidden = false; $('bootMsg').textContent = '今日のシフトを読んでいます'; bootTry(); };
+      });
+    };
+    bootTry();
+  }
+})();
+</script>
+</body>
+</html>
