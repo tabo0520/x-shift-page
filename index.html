@@ -131,6 +131,11 @@
   .field:focus-within { box-shadow:inset 3px 0 0 var(--link); }
   .words .foot { font-size:13px; color:var(--sub); margin:8px 16px 0; line-height:1.5; }
   .words .foot .saving { color:var(--link); }
+  .bgrow { display:flex; align-items:center; gap:14px; padding:12px 16px; }
+  .bgthumb { width:64px; height:80px; flex:none; border-radius:8px; background:var(--fill) center/cover no-repeat; display:grid; place-items:center; font-size:13px; color:var(--sub); }
+  .bgbtns { display:flex; flex-direction:column; align-items:flex-start; gap:2px; }
+  .bgbtns button { min-height:44px; color:var(--link); font-size:17px; font-weight:600; }
+  .bgbtns button.quiet { color:var(--sub); font-weight:400; font-size:15px; }
   /* 足りない人（写真・X の ID が無い人。押すと、その人の画面） */
   .addph { margin-top:16px; }
   .addph h3 { font-size:13px; font-weight:400; color:var(--sub); margin:0 0 8px 16px; }
@@ -334,6 +339,16 @@
     <p class="foot" id="wordsFoot">空にすると付きません。書き終わると自動で保存し、明日からも付きます。</p>
   </section>
 
+  <section class="words" data-tour="bg">
+    <h2>画像の背景（この店の設定）</h2>
+    <div class="group bgrow">
+      <div class="bgthumb" id="bgThumb" aria-hidden="true">なし</div>
+      <div class="bgbtns"><button id="bgPick">背景の画像を選ぶ</button><button id="bgClear" class="quiet" hidden>ブランドの色に戻す</button></div>
+      <input type="file" id="bgFile" accept="image/*" hidden>
+    </div>
+    <p class="foot" id="bgFoot">縦長（4:5）に合わせて真ん中を使います。文字が読めるよう、上に薄い面を重ねます。</p>
+  </section>
+
   <footer>
     <span class="num" id="updated"></span>
   </footer>
@@ -411,7 +426,7 @@
   // 動かない時に、原因を画面の上に出す（失敗の画面）
   window.onerror = function (m, f, l, c) { var b = document.getElementById('errBox'); if (b) b.innerHTML = '<div class="err"><b>画面の不具合<\/b><br>' + String(m).replace(/[<]/g, '&lt;') + '（' + l + ':' + c + '）<\/div>'; };
 </script>
-<script src="post_build.js?v=25ebb90625"></script>
+<script src="post_build.js?v=3357fefbc2"></script>
 <script>
 (function () {
   // GAS の画面：サーバーが今日の分を入れて渡す。GitHub Pages の画面：URL の # の後ろ（s＝店番号・k＝店の鍵）から読んで、API で取りに行く
@@ -572,6 +587,45 @@
     var n = XPB.xLength(t);
     $('count').innerHTML = n > XPB.X_LIMIT ? '<span class="over">' + n + ' / ' + XPB.X_LIMIT + '（長すぎ）<\/span>' : n + ' / ' + XPB.X_LIMIT;
   }
+
+  // ===== 画像の背景（店の設定シートの「型画像のファイルID」。ツアーの中では変えない） =====
+  function showBg() {
+    var t = $('bgThumb');
+    t.style.backgroundImage = state.tpl ? 'url("' + state.tpl + '")' : '';
+    t.textContent = state.tpl ? '' : 'なし';
+    $('bgClear').hidden = !state.tpl;
+  }
+  function bgFoot(msg, cls) { $('bgFoot').innerHTML = msg ? '<span class="' + (cls || '') + '">' + msg + '<\/span>' : '縦長（4:5）に合わせて真ん中を使います。文字が読めるよう、上に薄い面を重ねます。'; }
+  function setTpl(url, id) {
+    state.tpl = url || null;
+    if (state.day) { state.day.hasTemplate = !!url; state.day.templateId = id || ''; }
+    try { if (url && id) localStorage.setItem('xsp_tpl_' + BOOT.shop, JSON.stringify({ id: id, url: url })); else localStorage.removeItem('xsp_tpl_' + BOOT.shop); } catch (e) { }
+    resetPng(); draw(); showBg();
+  }
+  $('bgPick').onclick = function () { if (tour) return; $('bgFile').click(); };
+  $('bgFile').onchange = function () {
+    var f = this.files && this.files[0]; this.value = '';
+    if (!f) return;
+    bgFoot('画像を整えています…', 'saving');
+    var src = URL.createObjectURL(f);
+    loadImg(src).then(function (im) {
+      URL.revokeObjectURL(src);
+      var W = XPB.IMG_W, H = XPB.IMG_H, c = document.createElement('canvas'); c.width = W; c.height = H;
+      var s = Math.max(W / im.width, H / im.height);
+      c.getContext('2d').drawImage(im, (W - im.width * s) / 2, (H - im.height * s) / 2, im.width * s, im.height * s);
+      var q = 0.82, d = c.toDataURL('image/jpeg', q);
+      while (d.length > 1100000 && q > 0.45) { q -= 0.1; d = c.toDataURL('image/jpeg', q); }
+      bgFoot('保存しています…', 'saving');
+      return run('apiUploadTemplate', BOOT.shop, BOOT.key, d.split(',')[1]);
+    }).then(function (r) { setTpl(r.url, r.id); bgFoot('背景を変えました。明日からもこの背景です'); setTimeout(function () { bgFoot(''); }, 4000); })
+      .catch(function (e) { bgFoot(''); toast('背景を変えられませんでした：' + e.message); });
+  };
+  $('bgClear').onclick = function () {
+    if (tour) return;
+    bgFoot('戻しています…', 'saving');
+    run('apiClearTemplate', BOOT.shop, BOOT.key).then(function () { setTpl(null, ''); bgFoot('ブランドの色に戻しました'); setTimeout(function () { bgFoot(''); }, 4000); })
+      .catch(function (e) { bgFoot(''); toast('戻せませんでした：' + e.message); });
+  };
 
   // ===== 文の言葉（店の設定シートに保存。ツアーの中では保存しない） =====
   var WORDS = [['w-head', 'headline'], ['w-open', 'open'], ['w-late', 'late'], ['w-closer', 'closer']];
@@ -1052,10 +1106,14 @@
       ['text', '文はそのまま押して直せます。直した文はその日のその回だけ使われ、自動で保存されます。'],
       ['text', '名前を外した時やシフトを直した時は、文は自動で変わりません。「元の文に戻す」で作り直します。'],
     ] },
-    { title: '文の言葉を変える', hint: '一番上・一番下に付ける言葉と、夜に載せる人', steps: [
-      ['words', '文の一番上（書き出し）と一番下（締めの一言）に付ける言葉です。開店前と夜で別々に書けます。空にすると付きません。'],
+    { title: '文の言葉を変える', hint: '見出し・一番上・一番下の言葉と、夜に載せる人', steps: [
+      ['words', '見出し（日付と店名の行）と、文の一番上（書き出し）・一番下（締めの一言）に付ける言葉です。【日付】【店名】は毎日の値になります。書き出しは開店前と夜で別々に書けます。'],
       ['preview', '打つとすぐ上の文に入ります。書き終わると自動で保存され、明日からもこの言葉が付きます。'],
       ['cut', '夜の投稿に載せる人を、何時より後まで居る人にするかを選べます。'],
+    ] },
+    { title: '画像の背景を変える', hint: '店の写真やイベントの画像を背景にしたい時', steps: [
+      ['bg', '「背景の画像を選ぶ」で、iPad の写真から1枚選びます。縦長に合わせて真ん中を使い、上の画像にすぐ入ります。'],
+      ['bg', '文字が読めるよう、背景の上に薄い面を重ねます。明日からもこの背景です。「ブランドの色に戻す」で元に戻ります。'],
     ] },
   ];
   var tour = null;
@@ -1113,7 +1171,13 @@
     draw();
     // もう1つの回の画像も先に作っておく（切り替えた時に待たない）
     setTimeout(function () { var keep = state.slot; state.slot = keep === 'open' ? 'late' : 'open'; var q = effective(); state.slot = keep; if (q.members.length) renderPng(q).catch(function () {}); }, 400);
-    if (day.hasTemplate) run('apiTemplate', BOOT.shop, BOOT.key).then(function (u) { state.tpl = u || null; resetPng(); draw(); }).catch(function () {});
+    // 背景：前に読んだ物が端末にあれば、すぐ使う（違っていたら読み直す）
+    if (day.hasTemplate) {
+      var tc = null; try { tc = JSON.parse(localStorage.getItem('xsp_tpl_' + BOOT.shop) || 'null'); } catch (e) { tc = null; }
+      if (tc && tc.id === day.templateId && tc.url) { state.tpl = tc.url; resetPng(); draw(); }
+      else run('apiTemplate', BOOT.shop, BOOT.key).then(function (u) { setTpl(u, day.templateId); }).catch(function () {});
+    }
+    showBg();
     // GAS の画面からは、帯の無い新しい画面へ（新しい入口が決まっている時だけ）
     if (window.google && google.script && day.pageUrl) {
       var a = document.createElement('a'); a.className = 'newpage'; a.target = '_top'; a.rel = 'noopener';

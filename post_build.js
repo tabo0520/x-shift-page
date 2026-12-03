@@ -205,7 +205,7 @@ var XPB = (function () {
     var pal = paletteFor(p.brand);
     var W = IMG_W, H = IMG_H, pad = 64, sh = [];
     if (withBg !== false) sh.push({ k: 'rect', x: 0, y: 0, w: W, h: H, fill: pal.bg });
-    else sh.push({ k: 'rect', x: 28, y: 28, w: W - 56, h: H - 56, fill: pal.bg, r: 28, op: 0.9 });
+    else sh.push({ k: 'rect', x: 28, y: 28, w: W - 56, h: H - 56, fill: pal.bg, r: 28, op: 0.8 }); // 背景の画像の上に、文字が読める薄い面
     sh.push({ k: 'rect', x: 28, y: 28, w: W - 56, h: H - 56, fill: 'none', r: 28, stroke: pal.accent, sw: 4 });
     // 上：店名 → 日付と曜日 → 見出しと営業時間
     var md = p.date.split('-').map(Number);
