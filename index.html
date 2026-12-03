@@ -72,6 +72,26 @@
   @keyframes spin { to { transform:rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .spin { animation-duration:2.4s; } }
   .people h2 { font-size:13px; font-weight:400; color:var(--sub); margin:0 0 8px; }
+  .people .hd { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .people .hd h2 { margin:0; }
+  .people .hd button { min-height:44px; padding:0 4px; color:var(--link); font-weight:600; font-size:15px; display:inline-flex; align-items:center; gap:4px; }
+  /* 今日の出勤を直す */
+  .fx-note { font-size:13px; color:var(--sub); margin:-8px 4px 12px; line-height:1.5; text-align:center; }
+  .fx-list li { display:flex; align-items:center; gap:8px; border-top:1px solid var(--line); }
+  .fx-list li:first-child { border-top:0; }
+  .fx-list li > button { flex:1; min-height:56px; padding:8px 16px; text-align:left; border:0 !important; }
+  .fx-list .tm { display:block; font-size:13px; color:var(--sub); }
+  .fx-list .tg { font-size:12px; font-weight:600; color:var(--link); margin-left:6px; }
+  .fx-list li.gone > button { color:var(--sub); text-decoration:line-through; }
+  .fx-list .back { flex:none; min-height:44px; padding:0 16px; color:var(--link); font-weight:600; font-size:15px; }
+  .fx-add { width:100%; margin-top:12px; }
+  .fx-form .row2 { display:grid; grid-template-columns:1fr 1fr; }
+  .fx-form .row2 .field + .field { border-top:0; border-left:1px solid var(--line); }
+  .fx-btns { display:grid; gap:8px; margin-top:12px; }
+  .fx-btns .primary { min-height:50px; }
+  .fx-btns .danger { min-height:44px; color:var(--danger); font-weight:600; font-size:15px; }
+  .fx-btns .plain { min-height:44px; color:var(--link); font-weight:600; font-size:15px; }
+
   .chips { display:flex; flex-wrap:wrap; gap:8px; }
   .chip { min-height:36px; padding:4px 12px; border-radius:18px; background:var(--fill); font-size:15px; display:inline-flex; align-items:center; gap:6px; position:relative; }
   .chip::after { content:""; position:absolute; inset:-4px 0; } /* 押せる範囲を 44 に広げる */
@@ -243,7 +263,8 @@
   </div>
 
   <section class="people" data-tour="people">
-    <h2>載せる人（押すと、この回だけ外せる）</h2>
+    <div class="hd"><h2>載せる人（押すと、この回だけ外せる）</h2>
+      <button id="fixBtn" data-tour="fix"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>人を足す・直す</button></div>
     <div class="chips" id="chips"></div>
     <p class="lack" id="lack" hidden></p>
   </section>
@@ -290,6 +311,35 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<div class="sheet-wrap" id="fsheet" aria-hidden="true">
+  <div class="sheet" role="dialog" aria-labelledby="fxTitle">
+    <h2 id="fxTitle">今日の出勤を直す</h2>
+    <p class="fx-note">直すのは今日の投稿だけ。店のシフト表は変わりません</p>
+    <div id="fxListView">
+      <ul class="fx-list group" id="fxList" style="list-style:none;margin:0;padding:0"></ul>
+      <button class="secondary fx-add" id="fxAdd"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>人を足す</button>
+    </div>
+    <div class="fx-form" id="fxForm" hidden>
+      <div class="group">
+        <label class="field"><span>名前</span><input id="fx-name" maxlength="30" placeholder="例 みく" enterkeyhint="next" autocomplete="off"></label>
+        <div class="row2">
+          <label class="field"><span>出</span><select id="fx-start"></select></label>
+          <label class="field"><span>退</span><select id="fx-end"></select></label>
+        </div>
+        <label class="field" id="fx-staffRow"><span>スタッフ番号（分かれば。写真と X の ID を名簿から取る）</span><input id="fx-staff" inputmode="numeric" maxlength="8" placeholder="例 514001" enterkeyhint="done" autocomplete="off"></label>
+      </div>
+      <div class="fx-btns">
+        <button class="primary" id="fxSave">保存</button>
+        <button class="plain" id="fxRestore" hidden>シフト表の通りに戻す</button>
+        <button class="danger" id="fxRemove">今日は外す</button>
+        <button class="plain" id="fxBack">やめる</button>
+      </div>
+    </div>
+    <p class="foot" id="fxFoot"></p>
+    <button class="close" id="fxClose">閉じる</button>
+  </div>
+</div>
 
 <div class="sheet-wrap" id="psheet" aria-hidden="true">
   <div class="sheet" role="dialog" aria-labelledby="psName">
@@ -793,6 +843,90 @@
     openCrop(url).catch(function (e) { psFoot(e.message, true); }).finally(function () { setTimeout(function () { URL.revokeObjectURL(url); }, 60000); });
   });
 
+  // ===== 今日の出勤を直す（人を足す・外す・時間・名前。その日の投稿だけ） =====
+  var fx = null; // 開いている直しの対象 {mode: 'edit'|'add'|'editAdded', orig, id}
+  function tLabel(t) { var m = /^(\d{1,2}):(\d{2})$/.exec(t || ''); if (!m) return t === 'OPEN' ? 'OPEN（開店から）' : t === 'LAST' ? 'LAST（閉店まで）' : (t || ''); var h = Number(m[1]); return (h >= 24 ? '翌' + (h - 24) : h) + ':' + m[2]; }
+  function tRange(a, b) { return tLabel(a).replace(/（.*）/, '') + '〜' + tLabel(b).replace(/（.*）/, ''); }
+  function fillTimes(sel, cur) {
+    var opts = ['OPEN'];
+    for (var m = 10 * 60; m <= 30 * 60; m += 15) opts.push(Math.floor(m / 60) + ':' + ('0' + (m % 60)).slice(-2));
+    opts.push('LAST');
+    var norm = function (t) { var x = /^(\d{1,2}):(\d{2})$/.exec(t || ''); return x ? Number(x[1]) + ':' + x[2] : t; };
+    cur = norm(cur);
+    if (cur && opts.indexOf(cur) < 0) opts.splice(1, 0, cur);
+    sel.innerHTML = opts.map(function (t) { return '<option value="' + t + '"' + (t === cur ? ' selected' : '') + '>' + tLabel(t) + '<\/option>'; }).join('');
+  }
+  function fxFoot(msg, err, busy) { $('fxFoot').innerHTML = (busy ? '<span class="spin" aria-hidden="true"><\/span> ' : '') + esc(msg || ''); $('fxFoot').className = 'foot' + (err ? ' err' : ''); }
+  function renderFix() {
+    var ul = $('fxList'); ul.innerHTML = '';
+    var rows = (state.day.roster || []).slice().sort(function (a, b) { return XPB.toMin(a.start) - XPB.toMin(b.start); });
+    rows.forEach(function (r) {
+      var li = document.createElement('li'), b = document.createElement('button');
+      b.innerHTML = esc(r.name) + (r.added ? '<span class="tg">足した<\/span>' : r.fixed ? '<span class="tg">直した<\/span>' : '') + '<span class="tm">' + esc(tRange(r.start, r.end)) + (r.fixed && r.orig !== r.name ? '（シフト表では ' + esc(r.orig) + '）' : '') + '<\/span>';
+      b.onclick = function () { openFixForm(r.added ? { mode: 'editAdded', id: r.added, name: r.name, start: r.start, end: r.end } : { mode: 'edit', orig: r.orig, name: r.name, start: r.start, end: r.end, fixed: r.fixed }); };
+      li.appendChild(b); ul.appendChild(li);
+    });
+    (state.day.removed || []).forEach(function (r) {
+      var li = document.createElement('li'); li.className = 'gone';
+      var b = document.createElement('button'); b.innerHTML = esc(r.name) + '<span class="tm">今日は外しています<\/span>'; b.disabled = true;
+      var back = document.createElement('button'); back.className = 'back'; back.textContent = '戻す';
+      back.onclick = function () { sendFix({ type: 'restore', orig: r.orig }, r.name + 'を戻しました'); };
+      li.appendChild(b); li.appendChild(back); ul.appendChild(li);
+    });
+    if (!rows.length && !(state.day.removed || []).length) ul.innerHTML = '<li><button disabled>今日のシフトに名前が無い<\/button><\/li>';
+  }
+  function openFix() {
+    if (tour) return;
+    fx = null; $('fxForm').hidden = true; $('fxListView').hidden = false; $('fxTitle').textContent = '今日の出勤を直す'; fxFoot('');
+    renderFix();
+    $('fsheet').classList.add('show'); $('fsheet').setAttribute('aria-hidden', 'false');
+  }
+  function closeFix() { $('fsheet').classList.remove('show'); $('fsheet').setAttribute('aria-hidden', 'true'); fx = null; }
+  function openFixForm(o) {
+    fx = o;
+    $('fxTitle').textContent = o.mode === 'add' ? '人を足す' : o.name + 'を直す';
+    $('fx-name').value = o.name || '';
+    fillTimes($('fx-start'), o.start || '19:00'); fillTimes($('fx-end'), o.end || '24:00');
+    $('fx-staffRow').hidden = o.mode !== 'add'; $('fx-staff').value = '';
+    $('fxRemove').textContent = o.mode === 'edit' ? '今日は外す' : 'この人を消す';
+    $('fxRemove').hidden = o.mode === 'add';
+    $('fxRestore').hidden = !(o.mode === 'edit' && o.fixed);
+    $('fxListView').hidden = true; $('fxForm').hidden = false; fxFoot('');
+    if (o.mode === 'add') setTimeout(function () { $('fx-name').focus(); }, 300);
+  }
+  function backToList() { fx = null; $('fxForm').hidden = true; $('fxListView').hidden = false; $('fxTitle').textContent = '今日の出勤を直す'; renderFix(); }
+  function sendFix(op, okMsg) {
+    fxFoot('保存しています', false, true);
+    ['fxSave', 'fxRemove', 'fxRestore'].forEach(function (id) { $(id).disabled = true; });
+    return run('apiFix', BOOT.shop, BOOT.key, op).then(function (d) {
+      state.day = d; state.png = {}; draw(); backToList(); fxFoot(okMsg + '（画像と文に入りました）');
+    }).catch(function (e) { fxFoot(e.message, true); })
+      .finally(function () { ['fxSave', 'fxRemove', 'fxRestore'].forEach(function (id) { $(id).disabled = false; }); });
+  }
+  $('fixBtn').onclick = openFix;
+  $('fxClose').onclick = closeFix;
+  $('fsheet').addEventListener('click', function (e) { if (e.target === this) closeFix(); });
+  if (window.visualViewport) visualViewport.addEventListener('resize', function () { $('fsheet').style.height = visualViewport.height + 'px'; $('fsheet').style.top = visualViewport.offsetTop + 'px'; });
+  $('fxAdd').onclick = function () { openFixForm({ mode: 'add' }); };
+  $('fxBack').onclick = backToList;
+  $('fx-name').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); this.blur(); } });
+  $('fx-staff').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); this.blur(); } });
+  $('fx-name').addEventListener('focus', function () { var el = this; setTimeout(function () { el.scrollIntoView({ block: 'center' }); }, 300); });
+  $('fxSave').onclick = function () {
+    if (!fx) return;
+    var name = $('fx-name').value.trim(), st = $('fx-start').value, en = $('fx-end').value;
+    if (!name) { fxFoot('名前を入れてください', true); return; }
+    if (fx.mode === 'add') sendFix({ type: 'add', name: name, start: st, end: en, staffId: $('fx-staff').value.trim() }, name + 'を足しました');
+    else if (fx.mode === 'editAdded') sendFix({ type: 'editAdded', id: fx.id, name: name, start: st, end: en }, name + 'を直しました');
+    else sendFix({ type: 'edit', orig: fx.orig, name: name, start: st, end: en }, name + 'を直しました');
+  };
+  $('fxRemove').onclick = function () {
+    if (!fx) return;
+    if (fx.mode === 'edit') sendFix({ type: 'remove', orig: fx.orig }, fx.name + 'を今日は外しました');
+    else sendFix({ type: 'delAdded', id: fx.id }, fx.name + 'を消しました');
+  };
+  $('fxRestore').onclick = function () { if (fx) sendFix({ type: 'restore', orig: fx.orig }, 'シフト表の通りに戻しました'); };
+
   // ===== 使い方（画面ツアー）。ツアーの中では何も書き換えない =====
   var TOURS = [
     { title: '今日の出勤を X に出す', hint: '文と画像は自動。押すだけ', steps: [
@@ -816,6 +950,11 @@
       ['addph', 'まずスタッフ番号（例 514001）を入れます。全店の名簿から写真と X の ID を自動で取ります。取れなかった物だけ、X の ID や写真を自分で入れます。'],
       ['addph', '「写真を入れる」を押して、スマホの写真から選びます。初めての時、iPhone が「写真」や「カメラ」を使ってよいか聞いてきたら「許可」を押します。'],
       ['preview', '入れるとすぐ画像と文に入ります。一度入れれば次からも使われます。'],
+    ] },
+    { title: '急な出勤・時間の変更を直す', hint: '人が増えた・減った・時間や名前が違う時', steps: [
+      ['fix', '「人を足す・直す」を押すと、今日の出勤の一覧が出ます。'],
+      ['fix', '名前を押すと、名前・出・退を直せます。「今日は外す」で今日の投稿から外します。「人を足す」で急に来た人を足せます。'],
+      ['preview', '直すとすぐ画像と文に入ります。直すのは今日の投稿だけで、店のシフト表は変わりません。'],
     ] },
     { title: '今日の写真を変える', hint: '今日だけ別の写真にしたい時', steps: [
       ['addph', '名前を押すと、その人の写真が全部出ます。毎日この中から1枚が選ばれます（同じ日は同じ写真）。'],
