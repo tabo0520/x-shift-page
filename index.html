@@ -411,7 +411,7 @@
   // 動かない時に、原因を画面の上に出す（失敗の画面）
   window.onerror = function (m, f, l, c) { var b = document.getElementById('errBox'); if (b) b.innerHTML = '<div class="err"><b>画面の不具合<\/b><br>' + String(m).replace(/[<]/g, '&lt;') + '（' + l + ':' + c + '）<\/div>'; };
 </script>
-<script src="post_build.js"></script>
+<script src="post_build.js?v=25ebb90625"></script>
 <script>
 (function () {
   // GAS の画面：サーバーが今日の分を入れて渡す。GitHub Pages の画面：URL の # の後ろ（s＝店番号・k＝店の鍵）から読んで、API で取りに行く
