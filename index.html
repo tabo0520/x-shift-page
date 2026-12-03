@@ -466,9 +466,9 @@
       var b = r[0];
       if (b) { var s = Math.max(W / b.width, H / b.height); g.drawImage(b, (W - b.width * s) / 2, (H - b.height * s) / 2, b.width * s, b.height * s); }
       XPB.drawScene(g, scene, r[1]);
-      return new Promise(function (ok, ng) { c.toBlob(function (bl) { bl ? ok(bl) : ng(new Error('画像を作れませんでした')); }, 'image/png'); });
+      return new Promise(function (ok, ng) { c.toBlob(function (bl) { bl ? ok(bl) : ng(new Error('画像を作れませんでした')); }, 'image/jpeg', 0.92); // PNG より作るのが速く、軽い（X でも同じ見た目） });
     }).then(function (blob) {
-      var r = { blob: blob, url: URL.createObjectURL(blob), name: 'x-' + p.shop + '-' + p.date + '-' + p.slot + '.png', gen: gen };
+      var r = { blob: blob, url: URL.createObjectURL(blob), name: 'x-' + p.shop + '-' + p.date + '-' + p.slot + '.jpg', gen: gen };
       if (gen === state.gen) state.png[key] = r; // 描いている途中に中身が変わった時は、古い画像を残さない（点検 8）
       return r;
     });
@@ -481,7 +481,7 @@
     /** 画像と文を共有の画面へ。ダメなら文入りの X の投稿画面を開く（画像は長押しで保存） */
     share: function (png, text) {
       copyText(text); // iOS は文を落とすことがあるので先にコピー（X で空なら貼るだけ）
-      var file = new File([png.blob], png.name, { type: 'image/png' });
+      var file = new File([png.blob], png.name, { type: 'image/jpeg' });
       if (Sender.canShareFile(file)) {
         return navigator.share({ files: [file], text: text }).then(function () { return 'shared'; }, function (e) {
           if (e && e.name === 'AbortError') return 'cancelled';
@@ -671,7 +671,7 @@
   $('saveBtn').onclick = function () {
     var p = effective();
     renderPng(p).then(function (png) {
-      var file = new File([png.blob], png.name, { type: 'image/png' });
+      var file = new File([png.blob], png.name, { type: 'image/jpeg' });
       if (Sender.canShareFile(file)) return navigator.share({ files: [file] }).then(function () { toast('「画像を保存」を選ぶと写真に入ります'); }, function () {});
       var a = document.createElement('a'); a.href = png.url; a.download = png.name; document.body.appendChild(a); a.click(); a.remove();
       toast('保存できない時は、上の画像を長押しで保存してください');
@@ -1109,6 +1109,8 @@
     homeTip();
     fillWords();
     draw();
+    // もう1つの回の画像も先に作っておく（切り替えた時に待たない）
+    setTimeout(function () { var keep = state.slot; state.slot = keep === 'open' ? 'late' : 'open'; var q = effective(); state.slot = keep; if (q.members.length) renderPng(q).catch(function () {}); }, 400);
     if (day.hasTemplate) run('apiTemplate', BOOT.shop, BOOT.key).then(function (u) { state.tpl = u || null; resetPng(); draw(); }).catch(function () {});
     // GAS の画面からは、帯の無い新しい画面へ（新しい入口が決まっている時だけ）
     if (window.google && google.script && day.pageUrl) {
