@@ -420,6 +420,14 @@
     return (h >= 17 || h < 6) && open.postedAt ? 'late' : 'open';
   }
   function cur() { return state.day.slots.filter(function (s) { return s.slot === state.slot; })[0]; }
+  // サーバーの今日の分を受け取る：夜の回の写真は開店前と同じ物を名前で写す（サーバーは2回送らない）・前の画像は捨てる
+  function setDay(d) {
+    var map = {};
+    d.slots[0].members.forEach(function (m) { map[m.name] = m.photo; });
+    d.slots.forEach(function (s) { s.members.forEach(function (m) { if (m.photoSame && !m.photo) m.photo = map[m.name] || ''; }); });
+    state.day = d; resetPng(); state.loadedAt = Date.now();
+  }
+  function resetPng() { state.png = {}; state.gen = (state.gen || 0) + 1; }
 
   /** 外した人を除いた、この回の投稿（文も作り直す） */
   function effective() {
@@ -439,7 +447,7 @@
     return new Promise(function (ok, ng) { var i = new Image(); i.onload = function () { ok(i); }; i.onerror = function () { ng(new Error('画像を作れませんでした')); }; i.src = src; });
   }
   function renderPng(p) {
-    var key = p.slot + '|' + p.members.map(function (m) { return m.name; }).join(',');
+    var key = p.slot + '|' + p.members.map(function (m) { return m.name; }).join(','), gen = state.gen;
     if (state.png[key]) return Promise.resolve(state.png[key]);
     var W = XPB.IMG_W, H = XPB.IMG_H;
     var scene = XPB.buildScene(p, !state.tpl);
@@ -454,8 +462,8 @@
       XPB.drawScene(g, scene, r[1]);
       return new Promise(function (ok, ng) { c.toBlob(function (bl) { bl ? ok(bl) : ng(new Error('画像を作れませんでした')); }, 'image/png'); });
     }).then(function (blob) {
-      var r = { blob: blob, url: URL.createObjectURL(blob), name: 'x-' + p.shop + '-' + p.date + '-' + p.slot + '.png' };
-      state.png[key] = r;
+      var r = { blob: blob, url: URL.createObjectURL(blob), name: 'x-' + p.shop + '-' + p.date + '-' + p.slot + '.png', gen: gen };
+      if (gen === state.gen) state.png[key] = r; // 描いている途中に中身が変わった時は、古い画像を残さない（点検 8）
       return r;
     });
   }
@@ -572,7 +580,7 @@
     if (tour) return;
     wordsFoot('保存しています…', 'saving');
     return run('apiSaveText', BOOT.shop, BOOT.key, patch).then(function (d) {
-      if (d) { state.day = d; state.png = {}; draw(); fillWords(); }
+      if (d) { setDay(d); draw(); fillWords(); }
       wordsFoot('保存しました');
       setTimeout(function () { wordsFoot(''); }, 2500);
     }).catch(function (e) { wordsFoot(''); toast('保存できませんでした：' + e.message); });
@@ -598,18 +606,19 @@
   });
   $('w-cut').addEventListener('change', function () { state.slot = 'late'; saveWords({ lateFrom: $('w-cut').value }); });
 
+  var drawSeq = 0;
   function drawImage(p) {
-    var img = $('img'), skel = $('skel');
+    var img = $('img'), skel = $('skel'), seq = ++drawSeq;
     skel.hidden = false; skel.innerHTML = '<span style="display:grid;justify-items:center"><span class="spin" aria-hidden="true"><\/span>画像を作っています<\/span>';
     renderPng(p).then(function (r) {
-      if (effective().slot !== p.slot) return;
+      if (seq !== drawSeq || effective().slot !== p.slot) return; // 後から頼んだ描画を優先
       img.src = r.url; img.alt = p.shopName + ' ' + XPB.SLOT_LABEL[p.slot] + 'の出勤の画像'; img.hidden = false; skel.hidden = true;
     }).catch(function (e) { skel.textContent = e.message + '（「読み直す」を押す）'; img.hidden = true; });
   }
 
   var toastTimer;
   function toast(msg) { var t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.remove('show'); }, 4200); }
-  function showErr(msg) { $('errBox').innerHTML = msg ? '<div class="err"><b>読めませんでした<\/b><br>' + msg + '<br>前に読んだ内容のまま表示しています。<\/div>' : ''; }
+  function showErr(msg) { $('errBox').innerHTML = msg ? '<div class="err"><b>読めませんでした<\/b><br>' + esc(msg) + '<br>前に読んだ内容のまま表示しています。<\/div>' : ''; }
 
   function run(fn) {
     var args = [].slice.call(arguments, 1);
@@ -665,7 +674,7 @@
 
   $('reloadBtn').onclick = function () {
     $('reloadBtn').disabled = true; $('reloadLabel').innerHTML = '<span class="spin" aria-hidden="true"><\/span> 読んでいます';
-    run('apiDay', BOOT.shop, BOOT.key).then(function (d) { state.day = d; state.png = {}; showErr(''); draw(); fillWords(); toast('シフトを読み直しました'); })
+    run('apiDay', BOOT.shop, BOOT.key).then(function (d) { setDay(d); showErr(''); draw(); fillWords(); toast('シフトを読み直しました'); })
       .catch(function (e) { showErr(e.message); })
       .finally(function () { $('reloadBtn').disabled = false; $('reloadLabel').textContent = '読み直す'; });
   };
@@ -716,14 +725,14 @@
   $('psheet').addEventListener('click', function (e) { if (e.target === this) closePerson(); });
   // キーボードが出ても欄を隠さない（見えている高さに合わせる）
   if (window.visualViewport) visualViewport.addEventListener('resize', function () { $('psheet').style.height = visualViewport.height + 'px'; $('psheet').style.top = visualViewport.offsetTop + 'px'; });
-  function applyDay(d) { state.day = d; state.png = {}; draw(); if (ps) fillPerson(); }
+  function applyDay(d) { setDay(d); draw(); if (ps) fillPerson(); }
   // その人の分だけ直す（サーバーから全部を読み直さない＝速い）
   function patchPerson(name, info) {
     state.day.slots.forEach(function (s) { s.members.forEach(function (m) {
       if (m.name !== name) return;
       Object.keys(info).forEach(function (k) { m[k] = k === 'xId' ? XPB.xHandle(info[k]) : info[k]; });
     }); });
-    state.png = {}; draw(); if (ps && ps.name === name) fillPerson();
+    resetPng(); draw(); if (ps && ps.name === name) fillPerson();
   }
   function snapPerson(name) { var m = personOf(name); return { id: m.id, staffId: m.staffId, castName: m.castName, xId: m.xId, photo: m.photo, photoId: m.photoId, photoCount: m.photoCount, photoPinned: m.photoPinned }; }
   // スタッフ番号で名簿から取れた物・取れなかった物（取れなかった物は自分で入れる）
@@ -935,7 +944,7 @@
     fxFoot('保存しています', false, true);
     ['fxSave', 'fxRemove', 'fxRestore'].forEach(function (id) { $(id).disabled = true; });
     return run('apiFix', BOOT.shop, BOOT.key, op).then(function (d) {
-      state.day = d; state.png = {}; draw(); backToList(); fxFoot(okMsg + '（画像と文に入りました）');
+      setDay(d); draw(); backToList(); fxFoot(okMsg + '（画像と文に入りました）');
     }).catch(function (e) { fxFoot(e.message, true); })
       .finally(function () { ['fxSave', 'fxRemove', 'fxRestore'].forEach(function (id) { $(id).disabled = false; }); });
   }
@@ -1089,11 +1098,11 @@
 
   // ===== 始める =====
   function start(day) {
-    state.day = day; state.slot = pickSlot(day);
+    setDay(day); state.slot = pickSlot(day);
     $('boot').hidden = true; $('app').hidden = false;
     fillWords();
     draw();
-    if (day.hasTemplate) run('apiTemplate', BOOT.shop, BOOT.key).then(function (u) { state.tpl = u || null; state.png = {}; draw(); }).catch(function () {});
+    if (day.hasTemplate) run('apiTemplate', BOOT.shop, BOOT.key).then(function (u) { state.tpl = u || null; resetPng(); draw(); }).catch(function () {});
     // GAS の画面からは、帯の無い新しい画面へ（新しい入口が決まっている時だけ）
     if (window.google && google.script && day.pageUrl) {
       var a = document.createElement('a'); a.className = 'newpage'; a.target = '_top'; a.rel = 'noopener';
@@ -1102,6 +1111,12 @@
       $('errBox').parentNode.insertBefore(a, $('errBox'));
     }
   }
+  // 画面に戻った時：営業日が変わっていたら（朝6時で切り替え）今日の分を読み直す。前の日のまま投稿しない（点検 3）
+  function bizDay() { var t = new Date(Date.now() + 9 * 3600 * 1000 - 6 * 3600 * 1000); return t.toISOString().slice(0, 10); }
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden || !state.day || $('reloadBtn').disabled) return;
+    if (state.day.date !== bizDay() || Date.now() - (state.loadedAt || 0) > 3 * 3600 * 1000) $('reloadBtn').click();
+  });
   if (BOOT.day) start(BOOT.day);
   else {
     $('app').hidden = true; $('boot').hidden = false;
