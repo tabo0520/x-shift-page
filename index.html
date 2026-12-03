@@ -325,6 +325,7 @@
   <section class="words" data-tour="words">
     <h2>文の言葉（この店の設定）</h2>
     <div class="group">
+      <label class="field"><span>見出し（【日付】【店名】は毎日の値になる）</span><input id="w-head" maxlength="60" placeholder="【日付】 【店名】" enterkeyhint="next" autocomplete="off"></label>
       <label class="field"><span>開店前の書き出し（文の一番上）</span><input id="w-open" maxlength="60" placeholder="なし" enterkeyhint="next" autocomplete="off"></label>
       <label class="field"><span>夜の書き出し（文の一番上）</span><input id="w-late" maxlength="60" placeholder="なし（例 まだ間に合います）" enterkeyhint="next" autocomplete="off"></label>
       <label class="field"><span>締めの一言（文の一番下）</span><input id="w-closer" maxlength="60" placeholder="なし" enterkeyhint="done" autocomplete="off"></label>
@@ -443,7 +444,7 @@
     var q = Object.assign({}, p, { members: keep(p) });
     if (p.slot === 'late') q.sameAsOpen = XPB.sameNames(keep(state.day.slots[0]), q.members); // 同じ文だと X が2回目をはじく
     var w = state.day.texts; // 「文の言葉」の欄（打っている途中もすぐ反映）
-    if (w) { q.opener = w[p.slot] || ''; q.closer = w.closer; }
+    if (w) { q.opener = w[p.slot] || ''; q.closer = w.closer; q.headline = w.headline || ''; }
     q.auto = XPB.buildText(q);
     q.text = p.edited || q.auto; // 画面で直した文があれば、それを使う
     return q;
@@ -573,10 +574,10 @@
   }
 
   // ===== 文の言葉（店の設定シートに保存。ツアーの中では保存しない） =====
-  var WORDS = [['w-open', 'open'], ['w-late', 'late'], ['w-closer', 'closer']];
+  var WORDS = [['w-head', 'headline'], ['w-open', 'open'], ['w-late', 'late'], ['w-closer', 'closer']];
   function fillWords() {
-    var w = state.day.texts || { open: '', late: '', closer: '' };
-    WORDS.forEach(function (x) { $(x[0]).value = w[x[1]] || ''; });
+    var w = state.day.texts || { open: '', late: '', closer: '', headline: '' };
+    WORDS.forEach(function (x) { $(x[0]).value = x[1] === 'headline' ? (w.headline || XPB.DEFAULT_HEADLINE) : (w[x[1]] || ''); });
     var sel = $('w-cut'), cut = state.day.lateFrom || XPB.DEFAULT_LATE_FROM, opts = [];
     for (var m = 19 * 60; m <= 26 * 60; m += 30) opts.push(Math.floor(m / 60) + ':' + (m % 60 ? '30' : '00'));
     if (opts.indexOf(cut) < 0) opts.push(cut);
@@ -598,7 +599,7 @@
     el.addEventListener('input', function () {
       if (!state.day.texts) state.day.texts = { open: '', late: '', closer: '' };
       state.day.texts[x[1]] = el.value.trim();
-      if (x[1] !== 'closer' && x[1] !== state.slot) { state.slot = x[1]; draw(); } else drawText(effective());
+      if ((x[1] === 'open' || x[1] === 'late') && x[1] !== state.slot) { state.slot = x[1]; draw(); } else drawText(effective());
     });
     el.addEventListener('keydown', function (e) {
       if (e.key !== 'Enter' || e.isComposing) return; // 変換の確定の Enter は使わない

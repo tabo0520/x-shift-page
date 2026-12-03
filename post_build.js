@@ -12,6 +12,7 @@ var XPB = (function () {
   var SLOT_LABEL = { open: '開店前', late: '夜' };
   var DEFAULT_LATE_FROM = '22:00'; // 22時より後まで居る人を夜に載せる（2026-12-02 オーナー。一度 23時にして戻した）
   var DEFAULT_CLOSER = 'ご来店お待ちしております！'; // 2026-12-03 オーナー（前は「ご来店お待ちしてます」）
+  var DEFAULT_HEADLINE = '【日付】 【店名】';
   var X_LIMIT = 280;
   var DOW = ['日', '月', '火', '水', '木', '金', '土'];
 
@@ -129,7 +130,10 @@ var XPB = (function () {
     var md = p.date.split('-').map(Number);
     // 文は日付と店名だけを見出しに（営業時間・「22時以降」は画像に書く。2026-12-03 オーナー）。
     // 夜の人が開店前と全く同じ時だけ「（夜）」を付ける（同じ文だと X が2回目をはじく）
-    var head = md[1] + '/' + md[2] + '(' + dowOf(p.date) + ') ' + p.shopName + (p.slot === 'late' && p.sameAsOpen ? '（夜）' : '');
+    // 見出しは店ごとに直せる（【日付】【店名】が毎日の値になる。空なら「日付 店名」。2026-12-03 オーナー）
+    var dateStr = md[1] + '/' + md[2] + '(' + dowOf(p.date) + ')';
+    var tpl = String(p.headline || '').trim() || DEFAULT_HEADLINE;
+    var head = tpl.replace(/【日付】/g, dateStr).replace(/【店名】/g, p.shopName || '') + (p.slot === 'late' && p.sameAsOpen ? '（夜）' : '');
     var tags = buildTags(p.hashtags || defaultTags(p.brand), p);
     var make = function (lines, withTags, withWords) {
       var top = withWords && opener ? opener + '\n' + head : head;
@@ -307,7 +311,7 @@ var XPB = (function () {
   }
 
   return {
-    SLOT_LABEL: SLOT_LABEL, DEFAULT_LATE_FROM: DEFAULT_LATE_FROM, DEFAULT_CLOSER: DEFAULT_CLOSER, X_LIMIT: X_LIMIT, IMG_W: IMG_W, IMG_H: IMG_H,
+    SLOT_LABEL: SLOT_LABEL, DEFAULT_LATE_FROM: DEFAULT_LATE_FROM, DEFAULT_CLOSER: DEFAULT_CLOSER, DEFAULT_HEADLINE: DEFAULT_HEADLINE, X_LIMIT: X_LIMIT, IMG_W: IMG_W, IMG_H: IMG_H,
     dowOf: dowOf, dowIndex: dowIndex, toMin: toMin, publicTime: publicTime, publicHours: publicHours, shortTime: shortTime, shortRange: shortRange, sameNames: sameNames, dispName: dispName, fitSize: fitSize, xHandle: xHandle,
     pickMembers: pickMembers, seedOf: seedOf, xLength: xLength, buildTags: buildTags, defaultTags: defaultTags, buildText: buildText,
     paletteFor: paletteFor, textWidth: textWidth, clip: clip, gridLayout: gridLayout, buildScene: buildScene, sceneToSvg: sceneToSvg, drawScene: drawScene,
