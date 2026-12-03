@@ -6,6 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="X出勤投稿">
 <meta name="robots" content="noindex, nofollow">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>X出勤投稿</title>
 <style>
   /* 色は意味の名前で決める（dashboard-standard 2・5）。iOS の標準の色に合わせる */
@@ -233,6 +234,10 @@
     border-radius:var(--r-card); padding:14px 16px; font-size:15px; line-height:1.5; transform:translateY(calc(100% + 32px + env(safe-area-inset-bottom))); opacity:0; visibility:hidden; transition:transform .25s ease, opacity .25s ease, visibility .25s; z-index:30; box-shadow:0 8px 24px rgba(0,0,0,.2); }
   .toast.show { transform:none; opacity:1; visibility:visible; }
   .err { background:var(--card); border-radius:var(--r-card); padding:16px; margin-bottom:16px; }
+  .hometip { background:var(--card); border-radius:var(--r-card); padding:14px 16px 8px; margin-bottom:16px; font-size:15px; line-height:1.55; }
+  .hometip b { display:block; font-size:16px; margin-bottom:4px; }
+  .hometip ol { margin:0; padding-left:1.4em; color:var(--sub); }
+  .hometip button { min-height:44px; color:var(--link); font-weight:600; font-size:15px; }
   .err b { color:var(--danger); }
 
   /* 使い方の一覧（下から出る） */
@@ -274,6 +279,7 @@
     </button>
   </header>
 
+  <div class="hometip" id="homeTip" hidden><b>ホーム画面に置くと、次からアイコン1つで開けます</b><ol><li>Safari で開く（X やインスタの中で開いた時は、右上か右下の「…」から「Safari で開く」）</li><li>上の共有ボタン（四角に上向きの矢印）から「ホーム画面に追加」</li></ol><button id="homeTipClose">閉じる</button></div>
   <div id="errBox"></div>
   <div class="todo" id="todo" data-tour="todo"></div>
 
@@ -408,7 +414,7 @@
 <script>
 (function () {
   // GAS の画面：サーバーが今日の分を入れて渡す。GitHub Pages の画面：URL の # の後ろ（s＝店番号・k＝店の鍵）から読んで、API で取りに行く
-  var BOOT = (function () { var q = new URLSearchParams(location.hash.slice(1)); return { shop: q.get('s') || '', key: q.get('k') || '', day: null }; })();
+  var BOOT = (function () { var q = new URLSearchParams(location.hash.slice(1)), s = q.get('s') || '', k = q.get('k') || ''; try { if (s && k) localStorage.setItem('xsp_store', JSON.stringify({ s: s, k: k })); else { var o = JSON.parse(localStorage.getItem('xsp_store') || 'null'); if (o && o.s && o.k) { s = o.s; k = o.k; history.replaceState(null, '', '#s=' + encodeURIComponent(s) + '&k=' + encodeURIComponent(k)); } } } catch (e) {} return { shop: s, key: k, day: null }; })();
   var API = 'https://script.google.com/macros/s/AKfycbx4gIHCi_QL_Gw9eV8x8luH9sba9__yHoRrwWKUpr4fJuR4WW78vSp6Moe9qn37evnUtw/exec'; // GitHub Pages の画面の時だけ使う（tools/build-pages.mjs が GAS の /exec を入れる）
   var state = { day: null, slot: 'open', off: { open: {}, late: {} }, png: {}, tpl: null, busy: false };
   var $ = function (id) { return document.getElementById(id); };
@@ -1100,6 +1106,7 @@
   function start(day) {
     setDay(day); state.slot = pickSlot(day);
     $('boot').hidden = true; $('app').hidden = false;
+    homeTip();
     fillWords();
     draw();
     if (day.hasTemplate) run('apiTemplate', BOOT.shop, BOOT.key).then(function (u) { state.tpl = u || null; resetPng(); draw(); }).catch(function () {});
@@ -1110,6 +1117,15 @@
       a.textContent = '上の帯が出ない新しい画面で開く（ホーム画面にはこちらを追加）';
       $('errBox').parentNode.insertBefore(a, $('errBox'));
     }
+  }
+  // ホーム画面に置く案内（GitHub Pages の画面・iPhone/iPad・ホーム画面から開いていない時だけ。閉じたら出さない）
+  function homeTip() {
+    try {
+      var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && 'ontouchend' in document);
+      if (!ios || navigator.standalone || (window.google && google.script) || localStorage.getItem('xsp_hometip') === 'off') return;
+      $('homeTip').hidden = false;
+      $('homeTipClose').onclick = function () { $('homeTip').hidden = true; try { localStorage.setItem('xsp_hometip', 'off'); } catch (e) {} };
+    } catch (e) {}
   }
   // 画面に戻った時：営業日が変わっていたら（朝6時で切り替え）今日の分を読み直す。前の日のまま投稿しない（点検 3）
   function bizDay() { var t = new Date(Date.now() + 9 * 3600 * 1000 - 6 * 3600 * 1000); return t.toISOString().slice(0, 10); }
