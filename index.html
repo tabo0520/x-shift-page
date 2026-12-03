@@ -432,6 +432,7 @@
     d.slots[0].members.forEach(function (m) { map[m.name] = m.photo; });
     d.slots.forEach(function (s) { s.members.forEach(function (m) { if (m.photoSame && !m.photo) m.photo = map[m.name] || ''; }); });
     state.day = d; resetPng(); state.loadedAt = Date.now();
+    try { localStorage.setItem('xsp_day_' + BOOT.shop, JSON.stringify(d)); } catch (e) { } // 次に開いた時、すぐ出すため
   }
   function resetPng() { state.png = {}; state.gen = (state.gen || 0) + 1; }
 
@@ -680,7 +681,7 @@
 
   $('reloadBtn').onclick = function () {
     $('reloadBtn').disabled = true; $('reloadLabel').innerHTML = '<span class="spin" aria-hidden="true"><\/span> 読んでいます';
-    run('apiDay', BOOT.shop, BOOT.key).then(function (d) { setDay(d); showErr(''); draw(); fillWords(); toast('シフトを読み直しました'); })
+    run('apiDay', BOOT.shop, BOOT.key, true).then(function (d) { setDay(d); showErr(''); draw(); fillWords(); toast('シフトを読み直しました'); })
       .catch(function (e) { showErr(e.message); })
       .finally(function () { $('reloadBtn').disabled = false; $('reloadLabel').textContent = '読み直す'; });
   };
@@ -1146,7 +1147,16 @@
         $('bootRetry').onclick = function () { $('boot').querySelector('.spin').hidden = false; $('bootMsg').textContent = '今日のシフトを読んでいます'; bootTry(); };
       });
     };
-    bootTry();
+    // 前に開いた今日の分があれば、すぐ出してから裏で新しい分に入れ替える（2026-12-03 オーナー「早く」）
+    var cached = null;
+    try { cached = JSON.parse(localStorage.getItem('xsp_day_' + BOOT.shop) || 'null'); } catch (e) { cached = null; }
+    if (cached && BOOT.key && String(cached.shop) === String(BOOT.shop) && cached.date === bizDay()) {
+      start(cached);
+      $('reloadBtn').disabled = true; $('reloadLabel').innerHTML = '<span class="spin" aria-hidden="true"><\/span> 読んでいます';
+      run('apiDay', BOOT.shop, BOOT.key).then(function (d) { setDay(d); showErr(''); draw(); fillWords(); })
+        .catch(function (e) { showErr(e.message); })
+        .finally(function () { $('reloadBtn').disabled = false; $('reloadLabel').textContent = '読み直す'; });
+    } else bootTry();
   }
 })();
 </script>
