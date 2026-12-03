@@ -467,7 +467,7 @@
       var b = r[0];
       if (b) { var s = Math.max(W / b.width, H / b.height); g.drawImage(b, (W - b.width * s) / 2, (H - b.height * s) / 2, b.width * s, b.height * s); }
       XPB.drawScene(g, scene, r[1]);
-      return new Promise(function (ok, ng) { c.toBlob(function (bl) { bl ? ok(bl) : ng(new Error('画像を作れませんでした')); }, 'image/jpeg', 0.92); // PNG より作るのが速く、軽い（X でも同じ見た目） });
+      return new Promise(function (ok, ng) { c.toBlob(function (bl) { bl ? ok(bl) : ng(new Error('画像を作れませんでした')); }, 'image/jpeg', 0.92); /* PNG より作るのが速く、軽い（X でも同じ見た目） */ });
     }).then(function (blob) {
       var r = { blob: blob, url: URL.createObjectURL(blob), name: 'x-' + p.shop + '-' + p.date + '-' + p.slot + '.jpg', gen: gen };
       if (gen === state.gen) state.png[key] = r; // 描いている途中に中身が変わった時は、古い画像を残さない（点検 8）
