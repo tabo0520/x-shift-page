@@ -89,8 +89,9 @@
   .fx-form .row2 .field + .field { border-top:0; border-left:1px solid var(--line); }
   .fx-btns { display:grid; gap:8px; margin-top:12px; }
   .fx-btns .primary { min-height:50px; }
-  .fx-btns .danger { min-height:44px; color:var(--danger); font-weight:600; font-size:15px; }
-  .fx-btns .plain { min-height:44px; color:var(--link); font-weight:600; font-size:15px; }
+  .fx-btns .danger, .fx-btns .plain { min-height:50px; font-size:17px; text-align:center; width:100%; }
+  .fx-btns .danger { color:var(--danger); }
+  .fx-btns .plain { color:var(--link); border-bottom:1px solid var(--line); }
 
   .chips { display:flex; flex-wrap:wrap; gap:8px; }
   .chip { min-height:36px; padding:4px 12px; border-radius:18px; background:var(--fill); font-size:15px; display:inline-flex; align-items:center; gap:6px; position:relative; }
@@ -154,6 +155,42 @@
   .ps-head .who small { display:block; font-size:13px; color:var(--sub); margin-top:2px; }
   .sheet .foot { font-size:13px; color:var(--sub); margin:8px 16px 0; line-height:1.5; min-height:20px; }
   .sheet .foot.err { color:var(--danger); }
+  /* 載せる人（iOS の選ぶ一覧：左の丸で載せる／外す・右の ⓘ でその人の写真と X の ID） */
+  .plist { list-style:none; margin:0; padding:0; }
+  .plist li { display:flex; align-items:center; position:relative; }
+  .plist li + li::before { content:""; position:absolute; top:0; left:50px; right:0; border-top:1px solid var(--line); } /* iOS の区切り線（左を空ける） */
+  .plist .pick { flex:1; min-width:0; display:flex; align-items:center; gap:12px; min-height:60px; padding:8px 0 8px 14px; text-align:left; }
+  .plist .pick:active { background:var(--fill); }
+  .plist .ck { width:24px; height:24px; border-radius:12px; box-shadow:inset 0 0 0 2px var(--line); display:grid; place-items:center; flex:none; color:#fff; }
+  .plist li.on .ck { background:var(--link); box-shadow:none; }
+  .plist li.off .ini, .plist li.off .nm { opacity:.4; }
+  .plist .nm { flex:1; min-width:0; font-size:17px; overflow-wrap:anywhere; line-height:1.35; }
+  .plist .nm small { display:block; font-size:13px; color:var(--sub); }
+  .plist .nm small.w { color:var(--warn); }
+  .plist .info { width:48px; height:48px; display:grid; place-items:center; color:var(--link); flex:none; }
+  .plist .empty { padding:14px 16px; font-size:15px; color:var(--sub); }
+  .people .foot { font-size:13px; color:var(--sub); margin:8px 16px 0; line-height:1.5; }
+  /* iOS のシート：つまみ・上の帯（左＝やめる・真ん中＝題・右＝完了/保存）・下へ引くと閉じる */
+  .sheet { max-height:92vh; max-height:92dvh; overflow-y:auto; overscroll-behavior:contain; padding-top:0 !important; }
+  .sheet-wrap.show .sheet { animation:sheetIn .28s cubic-bezier(.2,.8,.2,1); }
+  @keyframes sheetIn { from { transform:translateY(100%); } }
+  .grab { width:36px; height:5px; border-radius:3px; background:var(--line); margin:6px auto 0; }
+  .sh-top { position:sticky; top:0; z-index:3; background:var(--bg); margin:0 -16px 8px; padding:0 8px; touch-action:none; }
+  .sh-bar { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; min-height:50px; }
+  .sh-bar h2 { margin:0 !important; font-size:17px; font-weight:600; text-align:center; }
+  .sh-bar .l { justify-self:start; } .sh-bar .r { justify-self:end; }
+  .sh-bar button { min-height:44px; padding:0 8px; color:var(--link); font-size:17px; }
+  .sh-bar button.strong { font-weight:600; }
+  .sh-bar button[disabled] { color:var(--sub); }
+  /* 左にスワイプで出るボタン（iOS のメールと同じ。消す・外すは赤で一番右） */
+  .sw { position:relative; overflow:hidden; }
+  .sw .acts { position:absolute; top:0; right:0; bottom:0; display:flex; }
+  .sw .acts button { width:84px; color:#fff; font-weight:600; font-size:15px; }
+  .sw .acts .edit { background:#8E8E93; }
+  .sw .acts .del { background:var(--danger); }
+  .sw .front { position:relative; z-index:1; background:var(--card); width:100%; display:flex !important; align-items:center; gap:8px; touch-action:pan-y; transition:transform .22s ease; }
+  .sw .front .chev { margin-left:auto; color:var(--sub); flex:none; }
+  @media (prefers-reduced-motion: reduce) { .sheet-wrap.show .sheet { animation:none; } .sw .front { transition:none; } }
   /* その人の写真（何枚でも。毎日この中から1枚） */
   .ps-h { font-size:13px; font-weight:400; color:var(--sub); margin:20px 0 8px 4px; }
   .gal { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; }
@@ -207,7 +244,7 @@
   .sheet li button { width:100%; text-align:left; min-height:56px; padding:10px 16px; border-top:1px solid var(--line); display:block; }
   .sheet li:first-child button { border-top:0; }
   .sheet li small { display:block; color:var(--sub); font-size:13px; }
-  .sheet .close { width:100%; margin-top:12px; min-height:52px; background:var(--card); border-radius:var(--r-card); color:var(--link); font-weight:600; }
+  .sheet .close { display:none; }
 
   /* 画面ツアー：押す所を光らせ、吹き出しで一言 */
   .tour-hole { position:fixed; border-radius:12px; box-shadow:0 0 0 9999px var(--scrim); z-index:50; pointer-events:none; transition:all .25s ease; }
@@ -263,10 +300,11 @@
   </div>
 
   <section class="people" data-tour="people">
-    <div class="hd"><h2>載せる人（押すと、この回だけ外せる）</h2>
+    <div class="hd"><h2 id="peopleH">この回に載せる人</h2>
       <button id="fixBtn" data-tour="fix"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>人を足す・直す</button></div>
-    <div class="chips" id="chips"></div>
-    <p class="lack" id="lack" hidden></p>
+    <ul class="group plist" id="plist"></ul>
+    <p class="foot">左の丸を押すと、この回だけ外せます。ⓘ で写真と X の ID</p>
+    <input type="file" id="phFile" accept="image/*" hidden>
   </section>
 
   <section class="preview" data-tour="preview">
@@ -276,15 +314,6 @@
       <div class="edited" id="editedRow" hidden><span>直した文を使っています</span><button id="textReset">元の文に戻す</button></div>
       <div class="meta"><span id="eventLine"></span><span class="num" id="count"></span></div>
     </div>
-  </section>
-
-  <section class="people" style="margin-top:32px">
-    <div class="addph" id="addph" data-tour="addph" hidden>
-      <h3>写真と X の ID（押すと直せる・今日の写真を変えられる）</h3>
-      <ul class="group" id="addphList"></ul>
-      <p class="foot">名前を押してスタッフ番号を入れると、全店の名簿から写真と X の ID を取ります。取れない時は自分で入れます。今日だけ写真を変えることもできます。</p>
-    </div>
-    <input type="file" id="phFile" accept="image/*" hidden>
   </section>
 
   <section class="words" data-tour="words">
@@ -314,7 +343,11 @@
 
 <div class="sheet-wrap" id="fsheet" aria-hidden="true">
   <div class="sheet" role="dialog" aria-labelledby="fxTitle">
-    <h2 id="fxTitle">今日の出勤を直す</h2>
+    <div class="sh-top"><div class="grab" aria-hidden="true"></div><div class="sh-bar">
+      <span class="l"><button id="fxBack" hidden>キャンセル</button></span>
+      <h2 id="fxTitle">今日の出勤を直す</h2>
+      <span class="r"><button id="fxDone" class="strong">完了</button><button id="fxSave" class="strong" hidden>保存</button></span>
+    </div></div>
     <p class="fx-note">直すのは今日の投稿だけ。店のシフト表は変わりません</p>
     <div id="fxListView">
       <ul class="fx-list group" id="fxList" style="list-style:none;margin:0;padding:0"></ul>
@@ -329,11 +362,9 @@
         </div>
         <label class="field" id="fx-staffRow"><span>スタッフ番号（分かれば。写真と X の ID を名簿から取る）</span><input id="fx-staff" inputmode="numeric" maxlength="8" placeholder="例 514001" enterkeyhint="done" autocomplete="off"></label>
       </div>
-      <div class="fx-btns">
-        <button class="primary" id="fxSave">保存</button>
+      <div class="group fx-btns" style="margin-top:24px;gap:0">
         <button class="plain" id="fxRestore" hidden>シフト表の通りに戻す</button>
         <button class="danger" id="fxRemove">今日は外す</button>
-        <button class="plain" id="fxBack">やめる</button>
       </div>
     </div>
     <p class="foot" id="fxFoot"></p>
@@ -343,6 +374,9 @@
 
 <div class="sheet-wrap" id="psheet" aria-hidden="true">
   <div class="sheet" role="dialog" aria-labelledby="psName">
+    <div class="sh-top"><div class="grab" aria-hidden="true"></div><div class="sh-bar">
+      <span class="l"></span><h2>写真と X の ID</h2><span class="r"><button id="psDone" class="strong">完了</button></span>
+    </div></div>
     <div class="ps-head"><span class="ini" id="psIni" aria-hidden="true"></span><span class="who"><b id="psName"></b><small id="psSub"></small></span></div>
     <div class="group">
       <label class="field"><span>スタッフ番号（入れると名簿から X の ID と写真を取る・全店）</span><input id="ps-staff" inputmode="numeric" maxlength="8" placeholder="例 514001" enterkeyhint="next" autocomplete="off"></label>
@@ -358,7 +392,9 @@
 
 <div class="sheet-wrap" id="sheet" aria-hidden="true">
   <div class="sheet" role="dialog" aria-label="使い方">
-    <h2>使い方</h2>
+    <div class="sh-top"><div class="grab" aria-hidden="true"></div><div class="sh-bar">
+      <span class="l"></span><h2>使い方</h2><span class="r"><button id="tourDone" class="strong">閉じる</button></span>
+    </div></div>
     <ul id="tourList"></ul>
     <button class="close" id="sheetClose">閉じる</button>
   </div>
@@ -477,20 +513,23 @@
     });
     drawText(p);
     $('eventLine').textContent = d.event ? 'イベント：' + d.event : '';
-    // 載せる人
-    var all = cur().members, off = state.off[state.slot];
-    $('chips').innerHTML = all.length ? '' : '<span class="why" style="text-align:left">' + (d.note || (state.slot === 'late' ? XPB.publicTime(d.lateFrom) + 'より後まで居る人がいない' : '今日のシフトに名前が無い')) + '<\/span>';
+    // 載せる人（iOS の選ぶ一覧）
+    var all = cur().members, off = state.off[state.slot], ul = $('plist');
+    $('peopleH').textContent = (state.slot === 'open' ? '開店前' : '夜') + 'に載せる人（' + all.filter(function (m) { return !off[m.name]; }).length + '人）';
+    ul.innerHTML = all.length ? '' : '<li class="empty">' + esc(d.note || (state.slot === 'late' ? XPB.publicTime(d.lateFrom) + 'より後まで居る人がいない' : '今日のシフトに名前が無い')) + '<\/li>';
     all.forEach(function (m) {
-      var c = document.createElement('button');
-      c.className = 'chip' + (off[m.name] ? ' off' : '');
-      c.setAttribute('aria-pressed', String(!off[m.name]));
-      c.innerHTML = (m.photo && m.xId ? '' : '<span class="no" aria-hidden="true"><\/span>') + esc(m.name + ' ' + m.start + '–' + m.end);
-      c.onclick = function () { off[m.name] = !off[m.name]; draw(); };
-      $('chips').appendChild(c);
+      var on = !off[m.name], li = document.createElement('li'); li.className = on ? 'on' : 'off';
+      var warn = [!m.photo ? '写真なし' : '', !m.xId ? 'X の ID なし' : ''].filter(Boolean).join('・');
+      var b = document.createElement('button'); b.className = 'pick'; b.setAttribute('role', 'checkbox'); b.setAttribute('aria-checked', String(on));
+      b.innerHTML = '<span class="ck" aria-hidden="true">' + (on ? '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5l2.6 2.6L11 4.5"/><\/svg>' : '') + '<\/span>'
+        + '<span class="ini" aria-hidden="true">' + iniHtml(m) + '<\/span>'
+        + '<span class="nm">' + esc(m.name) + '<small>' + esc(m.start + '–' + m.end) + (m.xId ? '　' + esc(m.xId) : '') + '<\/small>' + (warn ? '<small class="w">● ' + warn + '<\/small>' : '') + '<\/span>';
+      b.onclick = function () { off[m.name] = !off[m.name]; draw(); };
+      var i = document.createElement('button'); i.className = 'info'; i.setAttribute('aria-label', m.name + 'の写真と X の ID');
+      i.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 11v6"/><path d="M12 7.5h.01" stroke-width="2.6"/><\/svg>';
+      i.onclick = function () { openPerson(m.name); };
+      li.appendChild(b); li.appendChild(i); ul.appendChild(li);
     });
-    // 写真・X の ID が無い人（開店前の全員から。押すとその人の画面）
-    fillLack(state.day.slots[0].members); // 全員（写真・X の ID が無い人は印）
-    $('lack').hidden = true;
     // 押せるか
     var none = !p.members.length;
     $('postBtn').disabled = none;
@@ -655,18 +694,7 @@
 
   // ===== 写真・X の ID が無い人 → その人の画面（写真を入れる・X の ID・スタッフ番号） =====
   function iniHtml(m) { return m && m.photo ? '<img alt="" src="data:image/jpeg;base64,' + m.photo + '">' : esc(Array.from((m && m.name) || '')[0] || ''); }
-  function lackLabel(m) { var l = [!m.photo ? '写真なし' : '', !m.xId ? 'X の ID なし' : ''].filter(Boolean).join('・'); return (l ? '<span style="color:var(--warn)">● <\/span>' + l : esc(m.xId)) + (m.photoCount > 1 ? '・写真' + m.photoCount + '枚' : ''); }
-  function fillLack(list) {
-    var ul = $('addphList'); ul.innerHTML = '';
-    $('addph').hidden = !list.length;
-    list.forEach(function (m) {
-      var li = document.createElement('li'), b = document.createElement('button');
-      b.innerHTML = '<span class="ini" aria-hidden="true">' + iniHtml(m) + '<\/span><span class="nm">' + esc(m.name) + '<small>' + lackLabel(m) + '<\/small><\/span>'
-        + '<svg class="chev" width="10" height="16" viewBox="0 0 10 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 2l6 6-6 6"/><\/svg>';
-      b.onclick = function () { openPerson(m.name); };
-      li.appendChild(b); ul.appendChild(li);
-    });
-  }
+  function lackLabelUnused(m) { var l = [!m.photo ? '写真なし' : '', !m.xId ? 'X の ID なし' : ''].filter(Boolean).join('・'); return (l ? '<span style="color:var(--warn)">● <\/span>' + l : esc(m.xId)) + (m.photoCount > 1 ? '・写真' + m.photoCount + '枚' : ''); }
   var ps = null; // 開いている人の名前と、欄の元の値
   function personOf(name) { return state.day.slots[0].members.filter(function (m) { return m.name === name; })[0] || { name: name }; }
   function fillPerson() {
@@ -684,7 +712,7 @@
     $('psheet').classList.add('show'); $('psheet').setAttribute('aria-hidden', 'false');
   }
   function closePerson() { $('psheet').classList.remove('show'); $('psheet').setAttribute('aria-hidden', 'true'); ps = null; }
-  $('psClose').onclick = closePerson;
+  $('psClose').onclick = closePerson; $('psDone').onclick = closePerson;
   $('psheet').addEventListener('click', function (e) { if (e.target === this) closePerson(); });
   // キーボードが出ても欄を隠さない（見えている高さに合わせる）
   if (window.visualViewport) visualViewport.addEventListener('resize', function () { $('psheet').style.height = visualViewport.height + 'px'; $('psheet').style.top = visualViewport.offsetTop + 'px'; });
@@ -862,9 +890,16 @@
     var rows = (state.day.roster || []).slice().sort(function (a, b) { return XPB.toMin(a.start) - XPB.toMin(b.start); });
     rows.forEach(function (r) {
       var li = document.createElement('li'), b = document.createElement('button');
-      b.innerHTML = esc(r.name) + (r.added ? '<span class="tg">足した<\/span>' : r.fixed ? '<span class="tg">直した<\/span>' : '') + '<span class="tm">' + esc(tRange(r.start, r.end)) + (r.fixed && r.orig !== r.name ? '（シフト表では ' + esc(r.orig) + '）' : '') + '<\/span>';
+      li.className = 'sw'; b.className = 'front';
+      var acts = document.createElement('div'); acts.className = 'acts';
+      var del = document.createElement('button'); del.className = 'del'; del.textContent = r.added ? '消す' : '外す';
+      del.onclick = function () { li._close && li._close(); sendFix(r.added ? { type: 'delAdded', id: r.added } : { type: 'remove', orig: r.orig }, r.name + (r.added ? 'を消しました' : 'を今日は外しました')); };
+      acts.appendChild(del);
+      b.innerHTML = '<span>' + esc(r.name) + (r.added ? '<span class="tg">足した<\/span>' : r.fixed ? '<span class="tg">直した<\/span>' : '') + '<span class="tm">' + esc(tRange(r.start, r.end)) + (r.fixed && r.orig !== r.name ? '（シフト表では ' + esc(r.orig) + '）' : '') + '<\/span><\/span>'
+        + '<svg class="chev" width="9" height="15" viewBox="0 0 10 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 2l6 6-6 6"/><\/svg>';
+      li.appendChild(acts);
       b.onclick = function () { openFixForm(r.added ? { mode: 'editAdded', id: r.added, name: r.name, start: r.start, end: r.end } : { mode: 'edit', orig: r.orig, name: r.name, start: r.start, end: r.end, fixed: r.fixed }); };
-      li.appendChild(b); ul.appendChild(li);
+      li.appendChild(b); ul.appendChild(li); swipeRow(li, b, acts);
     });
     (state.day.removed || []).forEach(function (r) {
       var li = document.createElement('li'); li.className = 'gone';
@@ -877,7 +912,7 @@
   }
   function openFix() {
     if (tour) return;
-    fx = null; $('fxForm').hidden = true; $('fxListView').hidden = false; $('fxTitle').textContent = '今日の出勤を直す'; fxFoot('');
+    fx = null; $('fxForm').hidden = true; $('fxListView').hidden = false; $('fxTitle').textContent = '今日の出勤を直す'; fxFoot(''); fxBar(false);
     renderFix();
     $('fsheet').classList.add('show'); $('fsheet').setAttribute('aria-hidden', 'false');
   }
@@ -891,10 +926,11 @@
     $('fxRemove').textContent = o.mode === 'edit' ? '今日は外す' : 'この人を消す';
     $('fxRemove').hidden = o.mode === 'add';
     $('fxRestore').hidden = !(o.mode === 'edit' && o.fixed);
-    $('fxListView').hidden = true; $('fxForm').hidden = false; fxFoot('');
+    $('fxListView').hidden = true; $('fxForm').hidden = false; fxFoot(''); fxBar(true);
     if (o.mode === 'add') setTimeout(function () { $('fx-name').focus(); }, 300);
   }
-  function backToList() { fx = null; $('fxForm').hidden = true; $('fxListView').hidden = false; $('fxTitle').textContent = '今日の出勤を直す'; renderFix(); }
+  function fxBar(form) { $('fxBack').hidden = !form; $('fxSave').hidden = !form; $('fxDone').hidden = form; }
+  function backToList() { fx = null; $('fxForm').hidden = true; $('fxListView').hidden = false; $('fxTitle').textContent = '今日の出勤を直す'; fxBar(false); renderFix(); }
   function sendFix(op, okMsg) {
     fxFoot('保存しています', false, true);
     ['fxSave', 'fxRemove', 'fxRestore'].forEach(function (id) { $(id).disabled = true; });
@@ -904,7 +940,7 @@
       .finally(function () { ['fxSave', 'fxRemove', 'fxRestore'].forEach(function (id) { $(id).disabled = false; }); });
   }
   $('fixBtn').onclick = openFix;
-  $('fxClose').onclick = closeFix;
+  $('fxClose').onclick = closeFix; $('fxDone').onclick = closeFix;
   $('fsheet').addEventListener('click', function (e) { if (e.target === this) closeFix(); });
   if (window.visualViewport) visualViewport.addEventListener('resize', function () { $('fsheet').style.height = visualViewport.height + 'px'; $('fsheet').style.top = visualViewport.offsetTop + 'px'; });
   $('fxAdd').onclick = function () { openFixForm({ mode: 'add' }); };
@@ -927,6 +963,39 @@
   };
   $('fxRestore').onclick = function () { if (fx) sendFix({ type: 'restore', orig: fx.orig }, 'シフト表の通りに戻しました'); };
 
+  // ===== iOS のシート：つまみや上の帯を下へ引くと閉じる =====
+  [['sheet', closeSheet], ['psheet', closePerson], ['fsheet', closeFix]].forEach(function (x) {
+    var wrap = $(x[0]), sh = wrap.querySelector('.sheet'), top = wrap.querySelector('.sh-top'), y0 = null, dy = 0;
+    if (!top) return;
+    top.addEventListener('pointerdown', function (e) { if (e.target.closest('button')) return; y0 = e.clientY; dy = 0; top.setPointerCapture(e.pointerId); sh.style.transition = 'none'; });
+    top.addEventListener('pointermove', function (e) { if (y0 === null) return; dy = Math.max(0, e.clientY - y0); sh.style.transform = 'translateY(' + dy + 'px)'; });
+    var end = function () { if (y0 === null) return; y0 = null; sh.style.transition = 'transform .2s ease'; sh.style.transform = ''; if (dy > 90) x[1](); setTimeout(function () { sh.style.transition = ''; }, 220); };
+    top.addEventListener('pointerup', end); top.addEventListener('pointercancel', end);
+  });
+
+  // ===== 左にスワイプでボタンを出す（iOS のメールと同じ） =====
+  var swOpen = null;
+  function swipeRow(li, front, acts) {
+    var w = acts.offsetWidth || acts.children.length * 84, x0 = null, y0 = 0, dx = 0, moved = false, base = 0;
+    var set = function (v) { front.style.transform = v ? 'translateX(' + v + 'px)' : ''; };
+    front.addEventListener('pointerdown', function (e) { if (swOpen && swOpen !== li) swOpen._close(); x0 = e.clientX; y0 = e.clientY; dx = 0; moved = false; base = li._open ? -w : 0; front.style.transition = 'none'; });
+    front.addEventListener('pointermove', function (e) {
+      if (x0 === null) return;
+      var mx = e.clientX - x0, my = e.clientY - y0;
+      if (!moved && Math.abs(my) > Math.abs(mx)) { x0 = null; front.style.transition = ''; return; } // 縦のスクロールは邪魔しない
+      if (Math.abs(mx) > 8) moved = true;
+      dx = Math.min(0, Math.max(-w - 30, base + mx)); set(dx);
+    });
+    var end = function () {
+      if (x0 === null) return; x0 = null; front.style.transition = '';
+      var open = moved ? dx < -w / 2 : false;
+      li._open = open; set(open ? -w : 0); swOpen = open ? li : null;
+    };
+    front.addEventListener('pointerup', end); front.addEventListener('pointercancel', end);
+    front.addEventListener('click', function (e) { if (moved || li._open) { e.stopImmediatePropagation(); e.preventDefault(); if (!moved) li._close(); } }, true);
+    li._close = function () { li._open = false; set(0); if (swOpen === li) swOpen = null; };
+  }
+
   // ===== 使い方（画面ツアー）。ツアーの中では何も書き換えない =====
   var TOURS = [
     { title: '今日の出勤を X に出す', hint: '文と画像は自動。押すだけ', steps: [
@@ -942,25 +1011,25 @@
       ['reload', 'シフトを直した後は「読み直す」で新しい内容になります。'],
     ] },
     { title: '載せる人を外す', hint: '店長など、出したくない人がいる時', steps: [
-      ['people', '名前を押すと、この回だけ外せます。もう一度押すと戻ります。'],
+      ['people', '名前の左の丸を押すと、この回だけ外せます。もう一度押すと戻ります。'],
       ['preview', '外すと画像と文がすぐに作り直されます。いつも外す人は、店の設定シートの「載せない名前」に書きます（本部に頼む）。'],
     ] },
     { title: '写真・X の ID を足す', hint: '頭文字だけの人・@ が付かない人・出張の人', steps: [
-      ['addph', '写真か X の ID が無い人がここに出ます。名前を押すと、その人の画面が開きます。'],
-      ['addph', 'まずスタッフ番号（例 514001）を入れます。全店の名簿から写真と X の ID を自動で取ります。取れなかった物だけ、X の ID や写真を自分で入れます。'],
-      ['addph', '「写真を入れる」を押して、スマホの写真から選びます。初めての時、iPhone が「写真」や「カメラ」を使ってよいか聞いてきたら「許可」を押します。'],
+      ['people', '名前の右の ⓘ を押すと、その人の写真と X の ID の画面が開きます。'],
+      ['people', 'まずスタッフ番号（例 514001）を入れます。全店の名簿から写真と X の ID を自動で取ります。取れなかった物だけ、X の ID や写真を自分で入れます。'],
+      ['people', '「写真を入れる」を押して、スマホの写真から選びます。初めての時、iPhone が「写真」や「カメラ」を使ってよいか聞いてきたら「許可」を押します。'],
       ['preview', '入れるとすぐ画像と文に入ります。一度入れれば次からも使われます。'],
     ] },
     { title: '急な出勤・時間の変更を直す', hint: '人が増えた・減った・時間や名前が違う時', steps: [
       ['fix', '「人を足す・直す」を押すと、今日の出勤の一覧が出ます。'],
-      ['fix', '名前を押すと、名前・出・退を直せます。「今日は外す」で今日の投稿から外します。「人を足す」で急に来た人を足せます。'],
+      ['fix', '名前を押すと、名前・出・退を直せます。左にスワイプか「今日は外す」で今日の投稿から外します。「人を足す」で急に来た人を足せます。'],
       ['preview', '直すとすぐ画像と文に入ります。直すのは今日の投稿だけで、店のシフト表は変わりません。'],
     ] },
     { title: '今日の写真を変える', hint: '今日だけ別の写真にしたい時', steps: [
-      ['addph', '名前を押すと、その人の写真が全部出ます。毎日この中から1枚が選ばれます（同じ日は同じ写真）。'],
-      ['addph', '写真を押すと、今日はその写真を使います。右下の印で位置と大きさを直せます。'],
-      ['addph', '「今日だけの写真」でスマホの写真から入れられます。ここで変えるのは今日の投稿だけで、明日はいつもの写真に戻ります。'],
-      ['addph', 'いつもの写真を足す・消すのは、キャストアプリの「写真」で（本人か責任者）。'],
+      ['people', '名前の右の ⓘ を押すと、その人の写真が全部出ます。毎日この中から1枚が選ばれます（同じ日は同じ写真）。'],
+      ['people', '写真を押すと、今日はその写真を使います。右下の印で位置と大きさを直せます。'],
+      ['people', '「今日だけの写真」でスマホの写真から入れられます。ここで変えるのは今日の投稿だけで、明日はいつもの写真に戻ります。'],
+      ['people', 'いつもの写真を足す・消すのは、キャストアプリの「写真」で（本人か責任者）。'],
     ] },
     { title: '文を直す', hint: '投稿する文を自分の言葉に変えたい時', steps: [
       ['text', '文はそのまま押して直せます。直した文はその日のその回だけ使われ、自動で保存されます。'],
@@ -985,7 +1054,7 @@
   }
   function closeSheet() { $('sheet').classList.remove('show'); $('sheet').setAttribute('aria-hidden', 'true'); }
   $('helpBtn').onclick = openSheet;
-  $('sheetClose').onclick = closeSheet;
+  $('sheetClose').onclick = closeSheet; $('tourDone').onclick = closeSheet;
   $('sheet').onclick = function (e) { if (e.target === $('sheet')) closeSheet(); };
 
   function startTour(i) {
