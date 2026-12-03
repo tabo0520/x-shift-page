@@ -230,8 +230,8 @@
 
   /* 知らせ（下から） */
   .toast { position:fixed; left:16px; right:16px; bottom:calc(16px + env(safe-area-inset-bottom)); max-width:528px; margin:0 auto; background:var(--x-bg); color:var(--x-ink);
-    border-radius:var(--r-card); padding:14px 16px; font-size:15px; line-height:1.5; transform:translateY(140%); transition:transform .25s ease; z-index:30; }
-  .toast.show { transform:none; }
+    border-radius:var(--r-card); padding:14px 16px; font-size:15px; line-height:1.5; transform:translateY(calc(100% + 32px + env(safe-area-inset-bottom))); opacity:0; visibility:hidden; transition:transform .25s ease, opacity .25s ease, visibility .25s; z-index:30; box-shadow:0 8px 24px rgba(0,0,0,.2); }
+  .toast.show { transform:none; opacity:1; visibility:visible; }
   .err { background:var(--card); border-radius:var(--r-card); padding:16px; margin-bottom:16px; }
   .err b { color:var(--danger); }
 
