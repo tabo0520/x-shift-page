@@ -87,7 +87,7 @@ var XPB = (function () {
       .sort(function (a, b) { return toMin(a.start) - toMin(b.start) || toMin(a.end) - toMin(b.end) || String(a.name).localeCompare(String(b.name), 'ja'); })
       .filter(function (e) { var k = e.id || norm(e.name); if (seen[k]) return false; seen[k] = true; return true; })
       .map(function (e) {
-        return { name: String(e.name).trim(), label: dispName(e.name), start: publicTime(e.start), end: publicTime(e.end), short: shortTime(e.start) + '-' + shortTime(e.end), id: e.id || '', castName: e.castName || '', staffId: e.staffId || '', xId: xHandle(e.xId), photo: e.photo || '', photoId: e.photoId || '', photoCount: e.photoCount || 0, photoPinned: !!e.photoPinned };
+        return { name: String(e.name).trim(), label: dispName(e.name), start: publicTime(e.start), end: publicTime(e.end), short: shortTime(e.start) + '-' + shortTime(e.end), id: e.id || '', castName: e.castName || '', staffId: e.staffId || '', xId: xHandle(e.xId), photo: e.photo || '', photoId: e.photoId || '', photoKnown: !!e.photoKnown, photoCount: e.photoCount || 0, photoPinned: !!e.photoPinned };
       });
   }
   function norm(s) { return String(s == null ? '' : s).replace(/[\s　]/g, ''); }

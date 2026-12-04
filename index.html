@@ -119,7 +119,9 @@
   .actions { display:grid; gap:12px; }
   .row3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; }
   .row3 .secondary { font-size:14px; gap:4px; padding:0 4px; }
-  .preview { margin-top:16px; }
+  .preview { margin-top:0; }
+  .actions { margin-top:16px; }
+  .hours { margin-top:24px !important; }
   .primary { min-height:52px; border-radius:var(--r-card); background:var(--x-bg); color:var(--x-ink); font-weight:700; font-size:17px; display:flex; align-items:center; justify-content:center; gap:10px; }
   .primary:active { opacity:.75; }
   .primary[disabled] { opacity:.35; cursor:default; }
@@ -258,6 +260,10 @@
   .crop-zoom { display:flex; align-items:center; gap:12px; padding:0 24px 16px; font-size:15px; }
   .crop-zoom input { flex:1; accent-color:#0A84FF; min-height:44px; }
 
+  /* 下に浮かぶ「X に投稿」：上のボタンが見えない時だけ（直した後もスクロールで戻らずに出せる） */
+  .float { position:fixed; left:16px; right:16px; bottom:calc(12px + env(safe-area-inset-bottom)); max-width:528px; margin:0 auto; z-index:20; box-shadow:0 6px 20px rgba(0,0,0,.28); }
+  body.hasfloat .toast { bottom:calc(80px + env(safe-area-inset-bottom)); }
+  main { padding-bottom:calc(96px + env(safe-area-inset-bottom)); }
   footer { margin-top:28px; display:flex; justify-content:space-between; align-items:center; font-size:13px; color:var(--sub); }
   footer button { color:var(--link); min-height:44px; padding:0 4px; font-size:15px; }
   .stage { display:inline-block; font-size:12px; color:var(--sub); border:1px solid var(--line); border-radius:6px; padding:0 6px; margin-left:6px; vertical-align:middle; }
@@ -322,6 +328,15 @@
     <button role="tab" id="tab-thanks" data-slot="thanks" data-tour="thanks"></button>
   </div>
 
+  <section class="preview" data-tour="preview">
+    <div class="shot"><div class="skel" id="skel"><span style="display:grid;justify-items:center"><span class="spin" aria-hidden="true"></span>画像を作っています</span></div><img id="img" alt="" hidden></div>
+    <div class="body">
+      <textarea class="text" id="text" rows="6" aria-label="投稿する文（そのまま直せる）" data-tour="text"></textarea>
+      <div class="edited" id="editedRow" hidden><span>直した文を使っています</span><button id="textReset">元の文に戻す</button></div>
+      <div class="meta"><span id="eventLine"></span><span class="num" id="count"></span></div>
+    </div>
+  </section>
+
   <div class="actions">
     <button class="primary" id="postBtn" data-tour="post">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>
@@ -351,14 +366,6 @@
     <input type="file" id="phFile" accept="image/*" hidden>
   </section>
 
-  <section class="preview" data-tour="preview">
-    <div class="shot"><div class="skel" id="skel"><span style="display:grid;justify-items:center"><span class="spin" aria-hidden="true"></span>画像を作っています</span></div><img id="img" alt="" hidden></div>
-    <div class="body">
-      <textarea class="text" id="text" rows="6" aria-label="投稿する文（そのまま直せる）" data-tour="text"></textarea>
-      <div class="edited" id="editedRow" hidden><span>直した文を使っています</span><button id="textReset">元の文に戻す</button></div>
-      <div class="meta"><span id="eventLine"></span><span class="num" id="count"></span></div>
-    </div>
-  </section>
 
   <section class="words" data-tour="words">
     <h2>文の言葉（この店の設定）</h2>
@@ -395,6 +402,10 @@
   <label class="crop-zoom"><span>大きさ</span><input type="range" id="cropZoom" min="1" max="4" step="0.01" value="1"></label>
 </div>
 
+<button class="primary float" id="postFloat" hidden aria-label="X に投稿（下のボタン）">
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>
+  <span id="postFloatLabel">X に投稿</span>
+</button>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <div class="sheet-wrap" id="fsheet" aria-hidden="true">
@@ -460,7 +471,7 @@
   // 動かない時に、原因を画面の上に出す（失敗の画面）
   window.onerror = function (m, f, l, c) { var b = document.getElementById('errBox'); if (b) b.innerHTML = '<div class="err"><b>画面の不具合<\/b><br>' + String(m).replace(/[<]/g, '&lt;') + '（' + l + ':' + c + '）<\/div>'; };
 </script>
-<script src="post_build.js?v=d2ac1c0944"></script>
+<script src="post_build.js?v=3fc50d496f"></script>
 <script>
 (function () {
   // GAS の画面：サーバーが今日の分を入れて渡す。GitHub Pages の画面：URL の # の後ろ（s＝店番号・k＝店の鍵）から読んで、API で取りに行く
@@ -628,6 +639,8 @@
       : '<span>投稿したら、ここに時刻が出ます<\/span>';
     if (s.postedAt) $('undoBtn').onclick = function () { mark(false); };
     $('updated').textContent = d.builtAt.slice(11, 16) + ' にシフトを読んだ';
+    $('postFloatLabel').textContent = XPB.SLOT_LABEL[state.slot] + 'を X に投稿';
+    floatSync();
     drawImage(p);
   }
 
@@ -867,6 +880,16 @@
   $('tab-late').onclick = function () { state.slot = 'late'; draw(); };
   $('tab-thanks').onclick = function () { state.slot = 'thanks'; draw(); };
 
+  // 下に浮かぶボタン：上の「X に投稿」が画面に無い・まだ出していない・打っている途中でない時だけ出す
+  var postVis = true;
+  function floatSync() {
+    var f = $('postFloat'), a = document.activeElement, typing = a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
+    f.hidden = postVis || typing || !state.day || $('postBtn').disabled || !!cur().postedAt || !$('app').offsetParent;
+    document.body.classList.toggle('hasfloat', !f.hidden);
+  }
+  if (window.IntersectionObserver) new IntersectionObserver(function (es) { postVis = es[0].isIntersecting; floatSync(); }).observe($('postBtn'));
+  document.addEventListener('focusin', floatSync); document.addEventListener('focusout', function () { setTimeout(floatSync, 0); });
+  $('postFloat').onclick = function () { $('postBtn').onclick(); };
   $('postBtn').onclick = function () {
     if (state.busy) return;
     var p = effective();
@@ -1268,7 +1291,7 @@
       ['todo', 'まだ出していない投稿がここに出ます。0件になれば今日の分は終わりです。'],
       ['seg', '開店前と夜の2回あります。押して切り替えます。'],
       ['preview', 'シフトから画像と文が自動でできています。名前と時間は開くたびにシフトから読み直します。'],
-      ['post', '「X に投稿」を押して、出てきた画面で X を選びます。X で「ポスト」を押せば完了です。'],
+      ['post', '上の画像と文で良ければ「X に投稿」を押して、出てきた画面で X を選びます。X で「ポスト」を押せば完了です。直したい時は下へスクロールして直します（下にも「X に投稿」が出ます）。'],
       ['posted', '出し終わると時刻が付きます。間違えた時は「取り消す」。'],
     ] },
     { title: 'うまく出ない時', hint: '画像だけ・文だけになった時', steps: [
