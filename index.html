@@ -174,7 +174,7 @@
   .ps-head .who small { display:block; font-size:13px; color:var(--sub); margin-top:2px; }
   .sheet .foot { font-size:13px; color:var(--sub); margin:8px 16px 0; line-height:1.5; min-height:20px; }
   .sheet .foot.err { color:var(--danger); }
-  /* 載せる人（iOS の選ぶ一覧：左の丸で載せる／外す・右の ⓘ でその人の写真と X の ID） */
+  /* 載せる人（iOS の選ぶ一覧：左の丸で載せる／外す・写真・名前・時間・X の ID は押すとその場で直す） */
   .plist { list-style:none; margin:0; padding:0; }
   .plist li { display:flex; align-items:center; position:relative; }
   .plist li + li::before { content:""; position:absolute; top:0; left:50px; right:0; border-top:1px solid var(--line); } /* iOS の区切り線（左を空ける） */
@@ -188,6 +188,21 @@
   .plist .nm small.w { color:var(--warn); }
   .plist .info { width:48px; height:48px; display:grid; place-items:center; color:var(--link); flex:none; }
   .plist .empty { padding:14px 16px; font-size:15px; color:var(--sub); }
+  /* 1行＝丸（載せる）・写真・名前と時間・X の ID。どれも押すとその場で直せる（2026-12-04 オーナー「全部トップの画面から編集できるように」） */
+  .plist .ckb { flex:none; width:50px; align-self:stretch; display:grid; place-items:center; padding-left:6px; }
+  .plist .phb { flex:none; position:relative; padding:10px 0; }
+  .plist .phb .plus { position:absolute; right:-5px; bottom:5px; width:20px; height:20px; border-radius:10px; background:var(--link); color:#fff; display:grid; place-items:center; box-shadow:0 0 0 2px var(--card); }
+  .plist .pb { flex:1; min-width:0; padding:6px 12px; display:flex; flex-direction:column; }
+  .plist .l1 { display:flex; flex-wrap:wrap; align-items:center; column-gap:10px; }
+  .plist .nmb { font-size:17px; font-weight:600; min-height:40px; padding:0; text-align:left; overflow-wrap:anywhere; max-width:100%; }
+  .plist .tms { display:inline-flex; align-items:center; gap:2px; color:var(--sub); font-size:15px; }
+  .plist .tsel { -webkit-appearance:none; appearance:none; border:0; border-radius:7px; background:var(--fill); color:var(--ink); font:inherit; font-size:16px; font-variant-numeric:tabular-nums; min-height:34px; padding:0 9px; cursor:pointer; }
+  .plist .xb { font-size:15px; color:var(--link); min-height:34px; padding:0; text-align:left; overflow-wrap:anywhere; }
+  .plist .xb.none { color:var(--warn); font-weight:600; }
+  .plist .inl { width:100%; min-height:38px; border:0; border-radius:8px; background:var(--fill); color:var(--ink); font:inherit; font-size:17px; padding:0 10px; outline:none; box-shadow:inset 0 0 0 2px var(--link); margin:1px 0; }
+  .plist .pb button:disabled, .plist .phb:disabled { cursor:default; color:inherit; }
+  .plist .xb:disabled { color:var(--sub); font-weight:400; }
+  .plist li.off .phb, .plist li.off .pb { opacity:.4; }
   .people .foot { font-size:13px; color:var(--sub); margin:8px 16px 0; line-height:1.5; }
   /* iOS のシート：つまみ・上の帯（左＝やめる・真ん中＝題・右＝完了/保存）・下へ引くと閉じる */
   .sheet { max-height:92vh; max-height:92dvh; overflow-y:auto; overscroll-behavior:contain; padding-top:0 !important; }
@@ -330,9 +345,9 @@
   </section>
   <section class="people" data-tour="people">
     <div class="hd"><h2 id="peopleH">この回に載せる人</h2>
-      <button id="fixBtn" data-tour="fix"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>人を足す・直す</button></div>
+      <button id="fixBtn" data-tour="fix"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>人を足す・外す</button></div>
     <ul class="group plist" id="plist"></ul>
-    <p class="foot">左の丸を押すと、この回だけ外せます。ⓘ で写真と X の ID</p>
+    <p class="foot" id="pFoot"></p>
     <input type="file" id="phFile" accept="image/*" hidden>
   </section>
 
@@ -416,16 +431,16 @@
 <div class="sheet-wrap" id="psheet" aria-hidden="true">
   <div class="sheet" role="dialog" aria-labelledby="psName">
     <div class="sh-top"><div class="grab" aria-hidden="true"></div><div class="sh-bar">
-      <span class="l"></span><h2>写真と X の ID</h2><span class="r"><button id="psDone" class="strong">完了</button></span>
+      <span class="l"></span><h2>写真</h2><span class="r"><button id="psDone" class="strong">完了</button></span>
     </div></div>
     <div class="ps-head"><span class="ini" id="psIni" aria-hidden="true"></span><span class="who"><b id="psName"></b><small id="psSub"></small></span></div>
-    <div class="group">
-      <label class="field"><span>スタッフ番号（入れると名簿から X の ID と写真を取る・全店）</span><input id="ps-staff" inputmode="numeric" maxlength="8" placeholder="例 514001" enterkeyhint="next" autocomplete="off"></label>
-      <label class="field"><span>X の ID（名簿から取れない時だけ）</span><input id="ps-x" placeholder="例 @nicobar_miku" enterkeyhint="done" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
-    </div>
     <h3 class="ps-h" id="psGalH">写真（毎日この中から1枚を使う）</h3>
     <div class="gal" id="psGal"></div>
     <p class="ps-note" id="psNote"></p>
+    <h3 class="ps-h">名簿とつなぐ（写真も X の ID も無い人・ほかの店から来た人）</h3>
+    <div class="group">
+      <label class="field"><span>スタッフ番号（入れると名簿から写真と X の ID を取る・全店）</span><input id="ps-staff" inputmode="numeric" maxlength="8" placeholder="例 514001" enterkeyhint="done" autocomplete="off"></label>
+    </div>
     <p class="foot" id="psFoot"></p>
     <button class="close" id="psClose">閉じる</button>
   </div>
@@ -463,8 +478,8 @@
   function slotOf(day, k) { return day.slots.filter(function (s) { return s.slot === k; })[0]; }
   function pickSlot(day) {
     var th = slotOf(day, 'thanks');
-    // 閉店後（次の営業日のメンバー）：閉店の1時間前から最初に出す。朝6時を過ぎてまだ出していなければ（6時より後に閉める店）昼まで最初に出す
-    if (th && !th.postedAt && ((th.date === day.date && new Date().getHours() < 12) || (th.date !== day.date && closeDue(day)))) return 'thanks';
+    // 閉店後（次の営業日のメンバー）：閉店の1時間前から最初に出す
+    if (th && !th.postedAt && closeDue(day)) return 'thanks';
     // 夜の作成の時刻（17時）を過ぎていて、開店前が出し終わっていれば夜を先に見せる
     var h = new Date().getHours();
     var open = day.slots[0];
@@ -472,7 +487,26 @@
   }
   function cur() { return state.day.slots.filter(function (s) { return s.slot === state.slot; })[0]; }
   // サーバーの今日の分を受け取る：夜の回の写真は開店前と同じ物を名前で写す（サーバーは2回送らない）・前の画像は捨てる
+  // ===== 写真の手元の置き場（2026-12-04 オーナー「シフトの読み込みが遅い」）：一度もらった写真は端末に置き、次からは ID だけもらう =====
+  var PHS = (function () {
+    var idx = {}, dirty = false, today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10), old = new Date(Date.now() - 7 * 86400 * 1000).toISOString().slice(0, 10);
+    try { idx = JSON.parse(localStorage.getItem('xsp_phidx') || '{}') || {}; } catch (e) { idx = {}; }
+    Object.keys(idx).forEach(function (id) { if (idx[id] < old) { try { localStorage.removeItem('xsp_ph_' + id); } catch (e) { } delete idx[id]; dirty = true; } }); // 7日使わない写真は消す
+    return {
+      get: function (id) { var v = ''; try { v = localStorage.getItem('xsp_ph_' + id) || ''; } catch (e) { } if (v && idx[id] !== today) { idx[id] = today; dirty = true; } if (!v && idx[id]) { delete idx[id]; dirty = true; } return v; },
+      put: function (id, b64) { if (!id || !b64) return; if (idx[id]) { if (idx[id] !== today) { idx[id] = today; dirty = true; } return; } try { localStorage.setItem('xsp_ph_' + id, b64); idx[id] = today; dirty = true; } catch (e) { } },
+      ids: function () { return Object.keys(idx); },
+      flush: function () { if (!dirty) return; dirty = false; try { localStorage.setItem('xsp_phidx', JSON.stringify(idx)); } catch (e) { } },
+    };
+  })();
   function setDay(d, noStore) {
+    var miss = false;
+    d.slots.forEach(function (s) { s.members.forEach(function (m) {
+      if (m.photo && m.photoId) PHS.put(m.photoId, m.photo);
+      else if (m.photoKnown && !m.photo) { m.photo = PHS.get(m.photoId); if (!m.photo) miss = true; }
+    }); });
+    PHS.flush();
+    if (miss && !state.refetch) { state.refetch = true; run('apiDay', BOOT.shop, BOOT.key).then(function (x) { setDay(x); draw(); }).catch(function () { }).finally(function () { state.refetch = false; }); } // 端末から消えていた写真はもらい直す
     var map = {};
     d.slots[0].members.forEach(function (m) { map[m.name] = m.photo; });
     d.slots.forEach(function (s) { s.members.forEach(function (m) { if (m.photoSame && !m.photo) m.photo = map[m.name] || ''; }); });
@@ -558,7 +592,7 @@
     var d = state.day, p = effective();
     $('date').innerHTML = (p.slot === 'thanks' ? fmtDate(p.date).replace(' の投稿', '') + ' の出勤メンバー（閉店後に出す）' : fmtDate(p.date)) + (d.stage === 'test' ? '<span class="stage">テスト中<\/span>' : '');
     $('shop').textContent = d.shopName;
-    var due = d.slots.filter(function (s) { return s.slot !== 'thanks' || s.date === d.date || closeDue(d); }); // 閉店後：閉店の1時間前から数える（朝6時〜夕方はゆうべの閉店後の分なので数える）
+    var due = d.slots.filter(function (s) { return s.slot !== 'thanks' || closeDue(d); }); // 閉店後：閉店の1時間前から数える
     var left = due.filter(function (s) { return !s.postedAt; }).length;
     var todo = $('todo');
     todo.className = 'todo ' + (left ? 'need' : 'done');
@@ -578,23 +612,11 @@
     drawText(p);
     $('eventLine').textContent = d.event ? 'イベント：' + d.event : '';
     drawHours(d);
-    // 載せる人（iOS の選ぶ一覧）
-    var all = cur().members, off = state.off[state.slot], ul = $('plist');
+    // 載せる人（丸・写真・名前・時間・X の ID。どれも押すとその場で直せる）。打っている途中・時刻を選んでいる途中は描き直さない
+    var all = cur().members, off = state.off[state.slot];
     $('peopleH').textContent = XPB.SLOT_LABEL[state.slot] + 'に載せる人（' + all.filter(function (m) { return !off[m.name]; }).length + '人）';
-    ul.innerHTML = all.length ? '' : '<li class="empty">' + esc(d.note || (state.slot === 'late' ? XPB.publicTime(d.lateFrom) + 'より後まで居る人がいない' : state.slot === 'thanks' ? 'この日のシフトに名前が無い' : '今日のシフトに名前が無い')) + '<\/li>';
-    all.forEach(function (m) {
-      var on = !off[m.name], li = document.createElement('li'); li.className = on ? 'on' : 'off';
-      var warn = [!m.photo ? '写真なし' : '', !m.xId ? 'X の ID なし' : ''].filter(Boolean).join('・');
-      var b = document.createElement('button'); b.className = 'pick'; b.setAttribute('role', 'checkbox'); b.setAttribute('aria-checked', String(on));
-      b.innerHTML = '<span class="ck" aria-hidden="true">' + (on ? '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5l2.6 2.6L11 4.5"/><\/svg>' : '') + '<\/span>'
-        + '<span class="ini" aria-hidden="true">' + iniHtml(m) + '<\/span>'
-        + '<span class="nm">' + esc(m.name) + '<small>' + esc(m.start + '–' + m.end) + (m.xId ? '　' + esc(m.xId) : '') + '<\/small>' + (warn ? '<small class="w">● ' + warn + '<\/small>' : '') + '<\/span>';
-      b.onclick = function () { off[m.name] = !off[m.name]; draw(); };
-      var i = document.createElement('button'); i.className = 'info'; i.setAttribute('aria-label', m.name + 'の写真と X の ID');
-      i.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 11v6"/><path d="M12 7.5h.01" stroke-width="2.6"/><\/svg>';
-      i.onclick = function () { openPerson(m.name); };
-      li.appendChild(b); li.appendChild(i); ul.appendChild(li);
-    });
+    $('pFoot').textContent = past ? '丸を押すと、この回だけ外せます（次の営業日の分は、ここでは直せません）' : '丸を押すと、この回だけ外せます。写真・名前・時間・X の ID は、押すとその場で直せます（今日の投稿だけ。シフト表は変わりません）';
+    if ($('plist').contains(document.activeElement)) plistLater = true; else { plistLater = false; drawPeople(all, off, past); }
     // 押せるか
     var none = !p.members.length;
     $('postBtn').disabled = none;
@@ -607,6 +629,90 @@
     if (s.postedAt) $('undoBtn').onclick = function () { mark(false); };
     $('updated').textContent = d.builtAt.slice(11, 16) + ' にシフトを読んだ';
     drawImage(p);
+  }
+
+  var plistLater = false;
+  var CHECK = '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5l2.6 2.6L11 4.5"/><\/svg>';
+  function mk(tag, cls) { var e = document.createElement(tag); if (cls) e.className = cls; return e; }
+  function rosterOf(name) { return (state.day.roster || []).filter(function (r) { return r.name === name; })[0]; }
+  function drawPeople(all, off, past) {
+    var ul = $('plist'), d = state.day;
+    ul.innerHTML = all.length ? '' : '<li class="empty">' + esc(d.note || (state.slot === 'late' ? XPB.publicTime(d.lateFrom) + 'より後まで居る人がいない' : state.slot === 'thanks' ? 'この日のシフトに名前が無い' : '今日のシフトに名前が無い')) + '<\/li>';
+    all.forEach(function (m) {
+      var on = !off[m.name], r = past ? null : rosterOf(m.name), li = mk('li', on ? 'on' : 'off');
+      // 丸：この回に載せる／外す
+      var ck = mk('button', 'ckb'); ck.setAttribute('role', 'checkbox'); ck.setAttribute('aria-checked', String(on)); ck.setAttribute('aria-label', m.name + 'を載せる');
+      ck.innerHTML = '<span class="ck" aria-hidden="true">' + (on ? CHECK : '') + '<\/span>';
+      ck.onclick = function () { off[m.name] = !off[m.name]; draw(); };
+      // 写真：押すとその人の写真（選ぶ・今日だけの写真を入れる）
+      var ph = mk('button', 'phb'); ph.setAttribute('aria-label', m.name + 'の写真を変える');
+      ph.innerHTML = '<span class="ini">' + iniHtml(m) + '<\/span>' + (!m.photo && !past ? '<span class="plus" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/><\/svg><\/span>' : '');
+      if (past) ph.disabled = true; else ph.onclick = function () { openPerson(m.name); };
+      var pb = mk('div', 'pb'), l1 = mk('div', 'l1'), l2 = mk('div');
+      // 名前：押すとその場で打てる
+      var nb = mk('button', 'nmb'); nb.textContent = m.name;
+      if (r) { nb.setAttribute('aria-label', m.name + '（押すと名前を直せる）'); nb.onclick = function () { inlineEdit(nb, { value: m.name, max: 30, label: m.name + 'の名前', save: function (v) { if (!v) { toast('名前を入れてください'); draw(); return; } saveRow(r, { name: v }, m.name + 'の名前を「' + v + '」にしました'); } }); }; }
+      else nb.disabled = true;
+      l1.appendChild(nb);
+      // 時間：出と退を選ぶ（押すと選ぶ一覧が出る）
+      var tm = mk('span', 'tms');
+      if (r) {
+        var s1 = mk('select', 'tsel'), s2 = mk('select', 'tsel');
+        fillTimes(s1, r.start, true); fillTimes(s2, r.end, true);
+        s1.setAttribute('aria-label', m.name + 'の出勤の時刻'); s2.setAttribute('aria-label', m.name + 'の退勤の時刻');
+        var onT = function () { saveRow(r, { start: s1.value, end: s2.value }, m.name + 'の時間を ' + tRange(s1.value, s2.value) + ' にしました'); };
+        s1.onchange = onT; s2.onchange = onT;
+        tm.appendChild(s1); tm.appendChild(document.createTextNode('〜')); tm.appendChild(s2);
+      } else tm.textContent = tRange(m.start, m.end);
+      l1.appendChild(tm);
+      // X の ID：押すとその場で打てる
+      var xb = mk('button', 'xb' + (m.xId ? '' : ' none'));
+      xb.textContent = m.xId || (past ? 'X の ID なし' : '＋ X の ID');
+      if (past) xb.disabled = true;
+      else { xb.setAttribute('aria-label', m.xId ? m.name + 'の X の ID ' + m.xId + '（押すと直せる）' : m.name + 'の X の ID を入れる'); xb.onclick = function () { inlineEdit(xb, { value: m.xId || '', max: 40, label: m.name + 'の X の ID', placeholder: '例 @nicobar_miku', x: true, save: function (v) { saveX(m.name, v); } }); }; }
+      l2.appendChild(xb);
+      pb.appendChild(l1); pb.appendChild(l2);
+      li.appendChild(ck); li.appendChild(ph); li.appendChild(pb); ul.appendChild(li);
+    });
+  }
+  /** 押した所をその場で打てる欄にする。Return か外を押すと保存（1つの欄だけなのでキーボードを閉じる）。Esc でやめる */
+  function inlineEdit(btn, o) {
+    var inp = mk('input', 'inl'), done = false;
+    inp.value = o.value; inp.maxLength = o.max; inp.setAttribute('aria-label', o.label); inp.setAttribute('enterkeyhint', 'done'); inp.autocomplete = 'off';
+    if (o.placeholder) inp.placeholder = o.placeholder;
+    if (o.x) { inp.setAttribute('autocapitalize', 'off'); inp.setAttribute('autocorrect', 'off'); inp.spellcheck = false; }
+    btn.replaceWith(inp); inp.focus(); inp.select();
+    setTimeout(function () { inp.scrollIntoView({ block: 'center' }); }, 300); // キーボードに欄を隠させない
+    var finish = function (commit) {
+      if (done) return; done = true;
+      var v = inp.value.trim();
+      setTimeout(function () { if (commit && v !== o.value) o.save(v); else draw(); }, 0);
+    };
+    inp.addEventListener('keydown', function (e) {
+      if (e.isComposing) return; // 変換の確定の Enter は使わない
+      if (e.key === 'Enter') { e.preventDefault(); inp.blur(); }
+      else if (e.key === 'Escape') { finish(false); inp.blur(); }
+    });
+    inp.addEventListener('blur', function () { finish(true); });
+  }
+  $('plist').addEventListener('focusout', function () { setTimeout(function () { if (plistLater && !$('plist').contains(document.activeElement)) draw(); }, 0); });
+  /** 一覧から名前・時間を直す（今日の直し。シフト表は変えない）。保存の返事が来るまで画像の上にくるくる */
+  function saveRow(r, patch, okMsg) {
+    var op = { name: patch.name || r.name, start: patch.start || r.start, end: patch.end || r.end };
+    if (r.added) { op.type = 'editAdded'; op.id = r.added; } else { op.type = 'edit'; op.orig = r.orig; }
+    pending('出勤を入れています'); draw();
+    return run('apiFix', BOOT.shop, BOOT.key, op).then(function (d) {
+      if (patch.name) ['open', 'late', 'thanks'].forEach(function (k) { if (state.off[k][r.name]) { delete state.off[k][r.name]; state.off[k][patch.name] = true; } }); // 外していた人は、名前を変えても外したまま
+      pendingEnd(); setDay(d); draw(); toast(okMsg + '（画像と文に入りました）');
+    }).catch(function (e) { pendingEnd(); draw(); toast('直せませんでした：' + e.message); });
+  }
+  /** 一覧から X の ID を直す（先に画面を直し、裏で保存。だめなら元に戻す） */
+  function saveX(name, v) {
+    var before = snapPerson(name);
+    patchPerson(name, { xId: v });
+    $('pFoot').innerHTML = SPIN + 'X の ID を保存しています';
+    run('apiPerson', BOOT.shop, BOOT.key, name, { xId: v }).then(function (info) { patchPerson(name, info); toast(v ? name + 'の X の ID を保存しました。明日からも付きます' : name + 'の X の ID を外しました'); })
+      .catch(function (e) { patchPerson(name, before); toast('保存できませんでした：' + e.message); });
   }
 
   function drawText(p) {
@@ -740,7 +846,7 @@
       return new Promise(function (ok, ng) { google.script.run.withSuccessHandler(ok).withFailureHandler(function (e) { ng(new Error(e && e.message || String(e))); })[fn].apply(null, args); });
     }
     // GitHub Pages の画面：GAS の doPost（JSON）。text/plain にして、ブラウザの前もっての確かめ（preflight）を出さない
-    return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: fn, args: args }) })
+    return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: fn, args: args, have: PHS.ids() }) }) // have：端末に持っている写真（中身を送らせない）
       .then(function (r) { if (!r.ok) throw new Error('つながりませんでした（' + r.status + '）'); return r.json(); })
       .then(function (j) { if (!j.ok) throw new Error(j.error || '失敗しました'); return j.data; },
         function (e) { throw new Error(/fetch|network|load/i.test(e.message) ? '電波が弱いか、つながりませんでした。もう一度押してください' : e.message); });
@@ -827,8 +933,8 @@
     $('psIni').innerHTML = iniHtml(m);
     $('psName').textContent = m.name;
     $('psSub').textContent = m.castName ? '名簿：' + m.castName + (m.id ? '（' + m.id + '）' : '') : '名簿とつながっていない';
-    $('ps-x').value = m.xId || ''; $('ps-staff').value = m.staffId || '';
-    ps.x = $('ps-x').value; ps.staff = $('ps-staff').value;
+    $('ps-staff').value = m.staffId || '';
+    ps.staff = $('ps-staff').value;
   }
   function psFoot(msg, err, busy) { $('psFoot').innerHTML = (busy ? '<span class="spin" aria-hidden="true"><\/span> ' : '') + esc(msg || ''); $('psFoot').className = 'foot' + (err ? ' err' : ''); }
   function openPerson(name) {
@@ -844,6 +950,9 @@
   function applyDay(d) { setDay(d); draw(); if (ps) fillPerson(); }
   // その人の分だけ直す（サーバーから全部を読み直さない＝速い）
   function patchPerson(name, info) {
+    if (info.photoKnown && !info.photo) info.photo = PHS.get(info.photoId);
+    else if (info.photo && info.photoId) PHS.put(info.photoId, info.photo);
+    PHS.flush();
     state.day.slots.forEach(function (s) { s.members.forEach(function (m) {
       if (m.name !== name) return;
       Object.keys(info).forEach(function (k) { m[k] = k === 'xId' ? XPB.xHandle(info[k]) : info[k]; });
@@ -865,7 +974,7 @@
       patchPerson(name, info); if (ps && ps.name === name) psFoot(typeof okMsg === 'function' ? okMsg(personOf(name)) : okMsg);
     }).catch(function (e) { patchPerson(name, before); if (ps && ps.name === name) psFoot(e.message, true); });
   }
-  [['ps-staff', 'ps-x'], ['ps-x', null]].forEach(function (x) {
+  [['ps-staff', null]].forEach(function (x) {
     var el = $(x[0]);
     el.addEventListener('keydown', function (e) {
       if (e.key !== 'Enter' || e.isComposing) return;
@@ -874,7 +983,6 @@
     el.addEventListener('blur', function () {
       if (!ps) return;
       var v = el.value.trim();
-      if (x[0] === 'ps-x' && v !== ps.x) { ps.x = v; savePerson({ xId: v }, v ? 'X の ID を保存しました' : 'X の ID を外しました', v ? { xId: v } : null); }
       if (x[0] === 'ps-staff' && v !== ps.staff) { ps.staff = v; savePerson({ staffId: v }, v ? staffResult : 'スタッフ番号を外しました'); }
     });
   });
@@ -1000,14 +1108,15 @@
   var fx = null; // 開いている直しの対象 {mode: 'edit'|'add'|'editAdded', orig, id}
   function tLabel(t) { var m = /^(\d{1,2}):(\d{2})$/.exec(t || ''); if (!m) return t === 'OPEN' ? 'OPEN（開店から）' : t === 'LAST' ? 'LAST（閉店まで）' : (t || ''); var h = Number(m[1]); return (h >= 24 ? '翌' + (h - 24) : h) + ':' + m[2]; }
   function tRange(a, b) { return tLabel(a).replace(/（.*）/, '') + '〜' + tLabel(b).replace(/（.*）/, ''); }
-  function fillTimes(sel, cur) {
+  function tShort(t) { return t === 'OPEN' ? '開店' : t === 'LAST' ? '閉店' : tLabel(t); }
+  function fillTimes(sel, cur, short) {
     var opts = ['OPEN'];
     for (var m = 10 * 60; m <= 30 * 60; m += 15) opts.push(Math.floor(m / 60) + ':' + ('0' + (m % 60)).slice(-2));
     opts.push('LAST');
     var norm = function (t) { var x = /^(\d{1,2}):(\d{2})$/.exec(t || ''); return x ? Number(x[1]) + ':' + x[2] : t; };
     cur = norm(cur);
     if (cur && opts.indexOf(cur) < 0) opts.splice(1, 0, cur);
-    sel.innerHTML = opts.map(function (t) { return '<option value="' + t + '"' + (t === cur ? ' selected' : '') + '>' + tLabel(t) + '<\/option>'; }).join('');
+    sel.innerHTML = opts.map(function (t) { return '<option value="' + t + '"' + (t === cur ? ' selected' : '') + '>' + (short ? tShort(t) : tLabel(t)) + '<\/option>'; }).join('');
   }
   function fxFoot(msg, err, busy) { $('fxFoot').innerHTML = (busy ? '<span class="spin" aria-hidden="true"><\/span> ' : '') + esc(msg || ''); $('fxFoot').className = 'foot' + (err ? ' err' : ''); }
   // 今日の営業時間（その日だけ変えられる。開店より前の出勤は、投稿では開店の時刻から。2026-12-04 オーナー）
@@ -1172,14 +1281,15 @@
       ['preview', '外すと画像と文がすぐに作り直されます。いつも外す人は、店の設定シートの「載せない名前」に書きます（本部に頼む）。'],
     ] },
     { title: '写真・X の ID を足す', hint: '頭文字だけの人・@ が付かない人・出張の人', steps: [
-      ['people', '名前の右の ⓘ を押すと、その人の写真と X の ID の画面が開きます。'],
-      ['people', 'まずスタッフ番号（例 514001）を入れます。全店の名簿から写真と X の ID を自動で取ります。取れなかった物だけ、X の ID や写真を自分で入れます。'],
-      ['people', '「写真を入れる」を押して、スマホの写真から選びます。初めての時、iPhone が「写真」や「カメラ」を使ってよいか聞いてきたら「許可」を押します。'],
-      ['preview', '入れるとすぐ画像と文に入ります。一度入れれば次からも使われます。'],
+      ['people', 'X の ID が無い人は、名前の下に「＋ X の ID」と出ます。押すとその場で打てます。一度入れれば明日からも付きます。'],
+      ['people', '写真が無い人は、写真の所に「＋」が出ます。写真を押すと、その人の写真の画面が開きます。'],
+      ['people', '写真の画面の下でスタッフ番号（例 514001）を入れると、全店の名簿から写真と X の ID を自動で取ります。ほかの店から来た人に便利です。'],
+      ['people', '「今日だけの写真」でスマホの写真から選べます。初めての時、iPhone が「写真」を使ってよいか聞いてきたら「許可」を押します。'],
+      ['preview', '入れるとすぐ画像と文に入ります。'],
     ] },
     { title: '急な出勤・時間の変更を直す', hint: '人が増えた・減った・時間や名前が違う時', steps: [
-      ['fix', '「人を足す・直す」を押すと、今日の出勤の一覧が出ます。'],
-      ['fix', '名前を押すと、名前・出・退を直せます。左にスワイプか「今日は外す」で今日の投稿から外します。「人を足す」で急に来た人を足せます。'],
+      ['people', '名前を押すと、その場で名前を直せます。時間を押すと、出勤と退勤の時刻を選べます。'],
+      ['fix', '急に来た人を足す・今日は休みの人を外す時は「人を足す・外す」から。'],
       ['preview', '直すとすぐ画像と文に入ります。直すのは今日の投稿だけで、店のシフト表は変わりません。'],
     ] },
     { title: '今日の営業時間を変える', hint: '昼営業の日など。開店前の準備の時間は投稿に載りません', steps: [
@@ -1190,10 +1300,10 @@
     { title: '閉店後のお礼を出す', hint: '本日もご来店ありがとうございました＋出勤メンバー', steps: [
       ['thanks', '「閉店後」は、お礼と、日付を超えた次の営業日の出勤メンバーの投稿です（12/4 の閉店後なら 12/5 の人）。閉店の1時間前からは、開くと最初にこれが出ます。'],
       ['words', 'お礼の言葉は「文の言葉」の「閉店後の書き出し」で変えられます。空なら「本日もご来店ありがとうございました！」。'],
-      ['post', '「X に投稿」で出します。朝6時を過ぎても夕方4時までは、同じタブから出せます。'],
+      ['post', '「X に投稿」で出します。12/4 の営業日の間（朝6時まで）は、いつ開いても閉店後は 12/5 の人です。'],
     ] },
     { title: '今日の写真を変える', hint: '今日だけ別の写真にしたい時', steps: [
-      ['people', '名前の右の ⓘ を押すと、その人の写真が全部出ます。毎日この中から1枚が選ばれます（同じ日は同じ写真）。'],
+      ['people', '写真を押すと、その人の写真が全部出ます。毎日この中から1枚が選ばれます（同じ日は同じ写真）。'],
       ['people', '写真を押すと、今日はその写真を使います。右下の印で位置と大きさを直せます。'],
       ['people', '「今日だけの写真」でスマホの写真から入れられます。ここで変えるのは今日の投稿だけで、明日はいつもの写真に戻ります。'],
       ['people', 'いつもの写真を足す・消すのは、キャストアプリの「写真」で（本人か責任者）。'],
