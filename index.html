@@ -56,6 +56,8 @@
   .shot { position:relative; aspect-ratio:4/5; background:var(--fill); }
   .shot img { display:block; width:100%; height:100%; object-fit:cover; -webkit-touch-callout:default; }
   .shot .skel { position:absolute; inset:0; display:grid; place-items:center; color:var(--sub); font-size:15px; }
+  .shot .skel.over { background:var(--scrim); color:#FFFFFF; font-weight:600; }
+  .plist.wait, .hours.wait .hrow { opacity:.45; pointer-events:none; transition:opacity .15s; }
   .body { padding:16px; }
   .text { white-space:pre-wrap; overflow-wrap:anywhere; margin:0; font-size:16px; line-height:1.6; }
   .meta { display:flex; justify-content:space-between; align-items:center; margin-top:12px; font-size:13px; color:var(--sub); }
@@ -629,16 +631,17 @@
       c.getContext('2d').drawImage(im, (W - im.width * s) / 2, (H - im.height * s) / 2, im.width * s, im.height * s);
       var q = 0.82, d = c.toDataURL('image/jpeg', q);
       while (d.length > 1100000 && q > 0.45) { q -= 0.1; d = c.toDataURL('image/jpeg', q); }
-      bgFoot('保存しています…', 'saving');
+      bgFoot(SPIN + '保存しています', 'saving'); pending('背景を入れています');
       return run('apiUploadTemplate', BOOT.shop, BOOT.key, d.split(',')[1]);
-    }).then(function (r) { setTpl(r.url, r.id); bgFoot('背景を変えました。明日からもこの背景です'); setTimeout(function () { bgFoot(''); }, 4000); })
-      .catch(function (e) { bgFoot(''); toast('背景を変えられませんでした：' + e.message); });
+    }).then(function (r) { pendingEnd(); setTpl(r.url, r.id); bgFoot('背景を変えました。明日からもこの背景です'); setTimeout(function () { bgFoot(''); }, 4000); })
+      .catch(function (e) { if (pendingN) { pendingEnd(); draw(); } bgFoot(''); toast('背景を変えられませんでした：' + e.message); });
   };
   $('bgClear').onclick = function () {
     if (tour) return;
     bgFoot('戻しています…', 'saving');
-    run('apiClearTemplate', BOOT.shop, BOOT.key).then(function () { setTpl(null, ''); bgFoot('ブランドの色に戻しました'); setTimeout(function () { bgFoot(''); }, 4000); })
-      .catch(function (e) { bgFoot(''); toast('戻せませんでした：' + e.message); });
+    bgFoot(SPIN + '戻しています', 'saving'); pending('ブランドの色に戻しています');
+    run('apiClearTemplate', BOOT.shop, BOOT.key).then(function () { pendingEnd(); setTpl(null, ''); bgFoot('ブランドの色に戻しました'); setTimeout(function () { bgFoot(''); }, 4000); })
+      .catch(function (e) { pendingEnd(); draw(); bgFoot(''); toast('戻せませんでした：' + e.message); });
   };
 
   // ===== 文の言葉（店の設定シートに保存。ツアーの中では保存しない） =====
@@ -654,12 +657,14 @@
   function wordsFoot(msg, cls) { $('wordsFoot').innerHTML = msg ? '<span class="' + (cls || '') + '">' + msg + '<\/span>' : '空にすると付きません。書き終わると自動で保存し、明日からも付きます。'; }
   function saveWords(patch) {
     if (tour) return;
-    wordsFoot('保存しています…', 'saving');
+    wordsFoot(SPIN + '保存しています', 'saving');
+    pending('文を作り直しています');
     return run('apiSaveText', BOOT.shop, BOOT.key, patch).then(function (d) {
+      pendingEnd();
       if (d) { setDay(d); draw(); fillWords(); }
       wordsFoot('保存しました');
       setTimeout(function () { wordsFoot(''); }, 2500);
-    }).catch(function (e) { wordsFoot(''); toast('保存できませんでした：' + e.message); });
+    }).catch(function (e) { pendingEnd(); draw(); wordsFoot(''); toast('保存できませんでした：' + e.message); });
   }
   WORDS.forEach(function (x, i) {
     var el = $(x[0]), saved = null;
@@ -685,13 +690,28 @@
   var drawSeq = 0;
   function drawImage(p) {
     var img = $('img'), skel = $('skel'), seq = ++drawSeq;
-    skel.hidden = false; skel.innerHTML = '<span style="display:grid;justify-items:center"><span class="spin" aria-hidden="true"><\/span>画像を作っています<\/span>';
+    if (pendingN > 0) return; // 保存の返事を待っている間は描かない（返事が来たら描き直す）
+    skel.classList.remove('over'); skel.hidden = false; skel.innerHTML = '<span style="display:grid;justify-items:center"><span class="spin" aria-hidden="true"><\/span>画像を作っています<\/span>';
     renderPng(p).then(function (r) {
       if (seq !== drawSeq || effective().slot !== p.slot) return; // 後から頼んだ描画を優先
       img.src = r.url; img.alt = p.shopName + ' ' + XPB.SLOT_LABEL[p.slot] + 'の出勤の画像'; img.hidden = false; skel.hidden = true;
     }).catch(function (e) { skel.textContent = e.message + '（「読み直す」を押す）'; img.hidden = true; });
   }
 
+  // 直した物がまだ画像と文に入っていない間は、くるくるを出す（2026-12-04 オーナー「すぐ反映しない時はローディングマークを出す」）
+  var SPIN = '<span class="spin" aria-hidden="true"><\/span> ', pendingN = 0;
+  function pending(msg) {
+    pendingN++;
+    var sk = $('skel'); sk.hidden = false; sk.classList.add('over');
+    sk.innerHTML = '<span style="display:grid;justify-items:center;gap:8px"><span class="spin" aria-hidden="true"><\/span>' + esc(msg) + '<\/span>';
+    $('plist').classList.add('wait'); document.querySelector('.hours').classList.add('wait');
+  }
+  function pendingEnd() {
+    if (--pendingN > 0) return;
+    pendingN = 0;
+    $('plist').classList.remove('wait'); document.querySelector('.hours').classList.remove('wait');
+    var sk = $('skel'); if (sk.classList.contains('over')) { sk.classList.remove('over'); if (!$('img').hidden) sk.hidden = true; }
+  }
   var toastTimer;
   function toast(msg) { var t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.remove('show'); }, 4200); }
   function showErr(msg) { $('errBox').innerHTML = msg ? '<div class="err"><b>読めませんでした<\/b><br>' + esc(msg) + '<br>前に読んだ内容のまま表示しています。<\/div>' : ''; }
@@ -710,11 +730,12 @@
 
   function mark(on) {
     var s = cur(), slot = s.slot;
+    $('posted').innerHTML = '<span>' + SPIN + (on ? '投稿した印を付けています' : '印を外しています') + '<\/span>';
     return run('apiMarkPosted', BOOT.shop, BOOT.key, state.day.date, slot, on).then(function (t) {
       state.day.slots.forEach(function (x) { if (x.slot === slot) x.postedAt = t; });
       draw();
       if (!on) toast('投稿済みの印を外しました');
-    }).catch(function (e) { toast('印を付けられませんでした：' + e.message); });
+    }).catch(function (e) { draw(); toast('印を付けられませんでした：' + e.message); });
   }
 
   // ===== 押した時 =====
@@ -988,9 +1009,11 @@
   }
   function sendHours(op, cl) {
     $('hOpen').disabled = $('hClose').disabled = true;
+    $('hNote').className = 'hnote'; $('hNote').innerHTML = '<span>' + SPIN + '営業時間を入れています<\/span>';
+    pending('営業時間を入れています');
     return run('apiFix', BOOT.shop, BOOT.key, { type: 'hours', open: op, close: cl }).then(function (d) {
-      setDay(d); draw(); toast(op || cl ? '今日の営業時間を ' + tLabel(hm(d.open.time)) + '〜' + tLabel(hm(d.open.close)) + ' にしました（画像と文に入りました）' : '今日の営業時間を店舗マスタどおりに戻しました');
-    }).catch(function (e) { toast(e.message); draw(); })
+      pendingEnd(); setDay(d); draw(); toast(op || cl ? '今日の営業時間を ' + tLabel(hm(d.open.time)) + '〜' + tLabel(hm(d.open.close)) + ' にしました（画像と文に入りました）' : '今日の営業時間を店舗マスタどおりに戻しました');
+    }).catch(function (e) { pendingEnd(); toast(e.message); draw(); })
       .finally(function () { $('hOpen').disabled = $('hClose').disabled = false; });
   }
   $('hOpen').onchange = function () { sendHours(this.value, $('hClose').value); };
@@ -1048,9 +1071,10 @@
   function sendFix(op, okMsg) {
     fxFoot('保存しています', false, true);
     ['fxSave', 'fxRemove', 'fxRestore'].forEach(function (id) { $(id).disabled = true; });
+    pending('出勤を入れています');
     return run('apiFix', BOOT.shop, BOOT.key, op).then(function (d) {
-      setDay(d); draw(); backToList(); fxFoot(okMsg + '（画像と文に入りました）');
-    }).catch(function (e) { fxFoot(e.message, true); })
+      pendingEnd(); setDay(d); draw(); backToList(); fxFoot(okMsg + '（画像と文に入りました）');
+    }).catch(function (e) { pendingEnd(); draw(); fxFoot(e.message, true); })
       .finally(function () { ['fxSave', 'fxRemove', 'fxRestore'].forEach(function (id) { $(id).disabled = false; }); });
   }
   $('fixBtn').onclick = openFix;
