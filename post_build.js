@@ -42,6 +42,29 @@ var XPB = (function () {
     var m = /^\s*(\d{1,2}:\d{2})\s*[-－〜~]\s*(\d{1,2}:\d{2})\s*$/.exec(String(s == null ? '' : s));
     return m ? publicTime(m[1]) + '〜' + publicTime(m[2]) : '';
   }
+  /** 店舗マスタの営業時間 '18:00-29:00' → {open:'18:00', close:'29:00'}（読めなければ null） */
+  function splitHours(s) {
+    var m = /^\s*(\d{1,2}:\d{2})\s*[-－〜~]\s*(\d{1,2}:\d{2})\s*$/.exec(String(s == null ? '' : s));
+    return m ? { open: m[1], close: m[2] } : null;
+  }
+  /** 開店前の準備の時間を載せない（2026-12-04 オーナー Yes「OPEN前の作業時間も反映されちゃう」）
+   *  開店より前の出勤は開店の時刻に揃える。揃えるのは開店の3時間前まで（もっと早い人は昼営業の日かもしれないので触らず early で知らせる）
+   *  開店より前に帰る人・OPEN などの文字の時刻はそのまま。返す物：{entries, early: 開店の3時間以上前から入る人がいる} */
+  var PREP_MAX = 180;
+  function clampToOpen(entries, openT) {
+    var op = toMin(openT), early = false;
+    if (isNaN(op) || !/^\d{1,2}:\d{2}$/.test(String(openT))) return { entries: entries || [], early: false };
+    var out = (entries || []).map(function (e) {
+      var st = String(e.start == null ? '' : e.start).trim(), s = toMin(st), en = toMin(e.end);
+      if (!/^\d{1,2}:\d{2}$/.test(st) || isNaN(s) || s >= op) return e;
+      if (op - s >= PREP_MAX) { early = true; return e; }
+      if (isNaN(en) || en <= op) return e;
+      var c = {}; for (var k in e) c[k] = e[k];
+      c.start = openT; c.realStart = st;
+      return c;
+    });
+    return { entries: out, early: early };
+  }
   /** X の ID を '@abc' の形に（URL・全角の＠・空白を取る。読めなければ ''） */
   function xHandle(v) {
     var s = String(v == null ? '' : v).trim().replace(/^https?:\/\/(www\.)?(x|twitter)\.com\//i, '').replace(/[?#].*$/, '').replace(/^[@＠]/, '').replace(/\/.*$/, '');
@@ -312,7 +335,7 @@ var XPB = (function () {
 
   return {
     SLOT_LABEL: SLOT_LABEL, DEFAULT_LATE_FROM: DEFAULT_LATE_FROM, DEFAULT_CLOSER: DEFAULT_CLOSER, DEFAULT_HEADLINE: DEFAULT_HEADLINE, X_LIMIT: X_LIMIT, IMG_W: IMG_W, IMG_H: IMG_H,
-    dowOf: dowOf, dowIndex: dowIndex, toMin: toMin, publicTime: publicTime, publicHours: publicHours, shortTime: shortTime, shortRange: shortRange, sameNames: sameNames, dispName: dispName, fitSize: fitSize, xHandle: xHandle,
+    dowOf: dowOf, dowIndex: dowIndex, toMin: toMin, publicTime: publicTime, publicHours: publicHours, splitHours: splitHours, clampToOpen: clampToOpen, shortTime: shortTime, shortRange: shortRange, sameNames: sameNames, dispName: dispName, fitSize: fitSize, xHandle: xHandle,
     pickMembers: pickMembers, seedOf: seedOf, xLength: xLength, buildTags: buildTags, defaultTags: defaultTags, buildText: buildText,
     paletteFor: paletteFor, textWidth: textWidth, clip: clip, gridLayout: gridLayout, buildScene: buildScene, sceneToSvg: sceneToSvg, drawScene: drawScene,
   };

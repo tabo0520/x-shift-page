@@ -86,6 +86,13 @@
   .fx-list li.gone > button { color:var(--sub); text-decoration:line-through; }
   .fx-list .back { flex:none; min-height:44px; padding:0 16px; color:var(--link); font-weight:600; font-size:15px; }
   .fx-add { width:100%; margin-top:12px; }
+  .fx-open { display:flex; align-items:center; gap:12px; min-height:56px; padding:8px 16px; margin-bottom:8px; }
+  .fx-open span { flex:1; font-size:17px; }
+  .fx-open select { flex:none; max-width:60%; min-height:44px; font-size:17px; border:0; background:transparent; color:var(--link); text-align:right; }
+  .fx-open-note { font-size:13px; color:var(--sub); margin:0 4px 16px; line-height:1.5; }
+  .openwarn { display:flex; align-items:center; gap:8px; background:var(--card); border-radius:var(--r-card); padding:10px 8px 10px 16px; margin:0 0 12px; font-size:15px; line-height:1.5; }
+  .openwarn span { flex:1; }
+  .openwarn button { flex:none; min-height:44px; padding:0 8px; color:var(--link); font-weight:600; font-size:15px; }
   .fx-form .row2 { display:grid; grid-template-columns:1fr 1fr; }
   .fx-form .row2 .field + .field { border-top:0; border-left:1px solid var(--line); }
   .fx-btns { display:grid; gap:8px; margin-top:12px; }
@@ -310,6 +317,7 @@
     <div class="posted" id="posted" data-tour="posted"></div>
   </div>
 
+  <p class="openwarn" id="openWarn" hidden><span>開店の3時間以上前から入る人がいる。昼営業の日なら、今日の開店の時刻を変えて</span><button id="openWarnBtn">開店を変える</button></p>
   <section class="people" data-tour="people">
     <div class="hd"><h2 id="peopleH">この回に載せる人</h2>
       <button id="fixBtn" data-tour="fix"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>人を足す・直す</button></div>
@@ -372,6 +380,8 @@
     </div></div>
     <p class="fx-note">直すのは今日の投稿だけ。店のシフト表は変わりません</p>
     <div id="fxListView">
+      <label class="fx-open group"><span>今日の開店</span><select id="fx-open" aria-label="今日の開店の時刻"></select></label>
+      <p class="fx-open-note">これより前の出勤は、投稿では開店の時刻にそろえます（準備の時間を載せない）。昼営業の日はここを変えます</p>
       <ul class="fx-list group" id="fxList" style="list-style:none;margin:0;padding:0"></ul>
       <button class="secondary fx-add" id="fxAdd"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>人を足す</button>
     </div>
@@ -426,7 +436,7 @@
   // 動かない時に、原因を画面の上に出す（失敗の画面）
   window.onerror = function (m, f, l, c) { var b = document.getElementById('errBox'); if (b) b.innerHTML = '<div class="err"><b>画面の不具合<\/b><br>' + String(m).replace(/[<]/g, '&lt;') + '（' + l + ':' + c + '）<\/div>'; };
 </script>
-<script src="post_build.js?v=3357fefbc2"></script>
+<script src="post_build.js?v=829de16505"></script>
 <script>
 (function () {
   // GAS の画面：サーバーが今日の分を入れて渡す。GitHub Pages の画面：URL の # の後ろ（s＝店番号・k＝店の鍵）から読んで、API で取りに行く
@@ -544,6 +554,7 @@
     });
     drawText(p);
     $('eventLine').textContent = d.event ? 'イベント：' + d.event : '';
+    $('openWarn').hidden = !(d.open && d.open.early && !d.open.manual);
     // 載せる人（iOS の選ぶ一覧）
     var all = cur().members, off = state.off[state.slot], ul = $('plist');
     $('peopleH').textContent = (state.slot === 'open' ? '開店前' : '夜') + 'に載せる人（' + all.filter(function (m) { return !off[m.name]; }).length + '人）';
@@ -956,7 +967,17 @@
     sel.innerHTML = opts.map(function (t) { return '<option value="' + t + '"' + (t === cur ? ' selected' : '') + '>' + tLabel(t) + '<\/option>'; }).join('');
   }
   function fxFoot(msg, err, busy) { $('fxFoot').innerHTML = (busy ? '<span class="spin" aria-hidden="true"><\/span> ' : '') + esc(msg || ''); $('fxFoot').className = 'foot' + (err ? ' err' : ''); }
+  function fillOpen() {
+    var o = state.day.open || {}, sel = $('fx-open'), opts = [];
+    for (var m = 8 * 60; m <= 23 * 60 + 30; m += 30) opts.push(Math.floor(m / 60) + ':' + ('0' + (m % 60)).slice(-2));
+    var norm = function (t) { var x = /^(\d{1,2}):(\d{2})$/.exec(t || ''); return x ? Number(x[1]) + ':' + x[2] : ''; };
+    var cur = o.manual ? norm(o.time) : '';
+    if (cur && opts.indexOf(cur) < 0) opts.push(cur);
+    sel.innerHTML = '<option value="">' + (o.master ? '店舗マスタどおり（' + esc(tLabel(norm(o.master))) + '）' : '店舗マスタどおり（営業時間なし）') + '<\/option>'
+      + opts.map(function (t) { return '<option value="' + t + '"' + (t === cur ? ' selected' : '') + '>' + tLabel(t) + '<\/option>'; }).join('');
+  }
   function renderFix() {
+    fillOpen();
     var ul = $('fxList'); ul.innerHTML = '';
     var rows = (state.day.roster || []).slice().sort(function (a, b) { return XPB.toMin(a.start) - XPB.toMin(b.start); });
     rows.forEach(function (r) {
@@ -966,7 +987,7 @@
       var del = document.createElement('button'); del.className = 'del'; del.textContent = r.added ? '消す' : '外す';
       del.onclick = function () { li._close && li._close(); sendFix(r.added ? { type: 'delAdded', id: r.added } : { type: 'remove', orig: r.orig }, r.name + (r.added ? 'を消しました' : 'を今日は外しました')); };
       acts.appendChild(del);
-      b.innerHTML = '<span>' + esc(r.name) + (r.added ? '<span class="tg">足した<\/span>' : r.fixed ? '<span class="tg">直した<\/span>' : '') + '<span class="tm">' + esc(tRange(r.start, r.end)) + (r.fixed && r.orig !== r.name ? '（シフト表では ' + esc(r.orig) + '）' : '') + '<\/span><\/span>'
+      b.innerHTML = '<span>' + esc(r.name) + (r.added ? '<span class="tg">足した<\/span>' : r.fixed ? '<span class="tg">直した<\/span>' : '') + '<span class="tm">' + esc(tRange(r.start, r.end)) + (r.fixed && r.orig !== r.name ? '（シフト表では ' + esc(r.orig) + '）' : '') + (preOpen(r) ? '（投稿は開店の ' + esc(tLabel(state.day.open.time)) + ' から）' : '') + '<\/span><\/span>'
         + '<svg class="chev" width="9" height="15" viewBox="0 0 10 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 2l6 6-6 6"/><\/svg>';
       li.appendChild(acts);
       b.onclick = function () { openFixForm(r.added ? { mode: 'editAdded', id: r.added, name: r.name, start: r.start, end: r.end } : { mode: 'edit', orig: r.orig, name: r.name, start: r.start, end: r.end, fixed: r.fixed }); };
@@ -980,6 +1001,10 @@
       li.appendChild(b); li.appendChild(back); ul.appendChild(li);
     });
     if (!rows.length && !(state.day.removed || []).length) ul.innerHTML = '<li><button disabled>今日のシフトに名前が無い<\/button><\/li>';
+  }
+  function preOpen(r) {
+    var o = state.day.open || {}, op = XPB.toMin(o.time), s = XPB.toMin(r.start), e = XPB.toMin(r.end);
+    return /^\d{1,2}:\d{2}$/.test(r.start || '') && !isNaN(op) && s < op && op - s < 180 && e > op;
   }
   function openFix() {
     if (tour) return;
@@ -1011,6 +1036,8 @@
       .finally(function () { ['fxSave', 'fxRemove', 'fxRestore'].forEach(function (id) { $(id).disabled = false; }); });
   }
   $('fixBtn').onclick = openFix;
+  $('openWarnBtn').onclick = function () { openFix(); setTimeout(function () { $('fx-open').focus(); }, 350); };
+  $('fx-open').onchange = function () { var t = this.value; sendFix({ type: 'open', time: t }, t ? '今日の開店を ' + tLabel(t) + ' にしました' : '今日の開店を店舗マスタどおりに戻しました'); };
   $('fxClose').onclick = closeFix; $('fxDone').onclick = closeFix;
   $('fsheet').addEventListener('click', function (e) { if (e.target === this) closeFix(); });
   if (window.visualViewport) visualViewport.addEventListener('resize', function () { $('fsheet').style.height = visualViewport.height + 'px'; $('fsheet').style.top = visualViewport.offsetTop + 'px'; });
@@ -1095,6 +1122,11 @@
       ['fix', '「人を足す・直す」を押すと、今日の出勤の一覧が出ます。'],
       ['fix', '名前を押すと、名前・出・退を直せます。左にスワイプか「今日は外す」で今日の投稿から外します。「人を足す」で急に来た人を足せます。'],
       ['preview', '直すとすぐ画像と文に入ります。直すのは今日の投稿だけで、店のシフト表は変わりません。'],
+    ] },
+    { title: '昼営業の日に開店の時刻を変える', hint: '開店前の準備の時間は投稿に載りません', steps: [
+      ['fix', '開店より前の出勤（準備の時間）は、投稿では開店の時刻にそろいます。開店の時刻は、ふだんは店舗マスタの営業時間です。'],
+      ['fix', '昼から開ける日は「人を足す・直す」を押し、一番上の「今日の開店」で時刻を選びます。画像の営業時間も一緒に変わります。'],
+      ['preview', '変えるのはその日だけ。次の日は店舗マスタどおりに戻ります。'],
     ] },
     { title: '今日の写真を変える', hint: '今日だけ別の写真にしたい時', steps: [
       ['people', '名前の右の ⓘ を押すと、その人の写真が全部出ます。毎日この中から1枚が選ばれます（同じ日は同じ写真）。'],
