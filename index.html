@@ -119,8 +119,7 @@
   .actions { display:grid; gap:12px; }
   .row3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; }
   .row3 .secondary { font-size:14px; gap:4px; padding:0 4px; }
-  .preview { margin-top:0; }
-  .actions { margin-top:16px; }
+  .preview { margin-top:16px; }
   .hours { margin-top:24px !important; }
   .primary { min-height:52px; border-radius:var(--r-card); background:var(--x-bg); color:var(--x-ink); font-weight:700; font-size:17px; display:flex; align-items:center; justify-content:center; gap:10px; }
   .primary:active { opacity:.75; }
@@ -330,15 +329,6 @@
     <button role="tab" id="tab-thanks" data-slot="thanks" data-tour="thanks"></button>
   </div>
 
-  <section class="preview" data-tour="preview">
-    <div class="shot"><div class="skel" id="skel"><span style="display:grid;justify-items:center"><span class="spin" aria-hidden="true"></span>画像を作っています</span></div><img id="img" alt="" hidden></div>
-    <div class="body">
-      <textarea class="text" id="text" rows="6" aria-label="投稿する文（そのまま直せる）" data-tour="text"></textarea>
-      <div class="edited" id="editedRow" hidden><span>直した文を使っています</span><button id="textReset">元の文に戻す</button></div>
-      <div class="meta"><span id="eventLine"></span><span class="num" id="count"></span></div>
-    </div>
-  </section>
-
   <div class="actions">
     <button class="primary" id="postBtn" data-tour="post">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>
@@ -355,6 +345,15 @@
     </div>
     <div class="posted" id="posted" data-tour="posted"></div>
   </div>
+
+  <section class="preview" data-tour="preview">
+    <div class="shot"><div class="skel" id="skel"><span style="display:grid;justify-items:center"><span class="spin" aria-hidden="true"></span>画像を作っています</span></div><img id="img" alt="" hidden></div>
+    <div class="body">
+      <textarea class="text" id="text" rows="6" aria-label="投稿する文（そのまま直せる）" data-tour="text"></textarea>
+      <div class="edited" id="editedRow" hidden><span>直した文を使っています</span><button id="textReset">元の文に戻す</button></div>
+      <div class="meta"><span id="eventLine"></span><span class="num" id="count"></span></div>
+    </div>
+  </section>
 
   <section class="hours" data-tour="hours">
     <div class="hrow"><span class="hl">今日の営業時間</span><select id="hOpen" aria-label="開店の時刻"></select><span aria-hidden="true">〜</span><select id="hClose" aria-label="閉店の時刻"></select></div>
@@ -479,7 +478,7 @@
   // GAS の画面：サーバーが今日の分を入れて渡す。GitHub Pages の画面：URL の # の後ろ（s＝店番号・k＝店の鍵）から読んで、API で取りに行く
   var BOOT = (function () { var q = new URLSearchParams(location.hash.slice(1)), s = q.get('s') || '', k = q.get('k') || ''; try { if (s && k) localStorage.setItem('xsp_store', JSON.stringify({ s: s, k: k })); else { var o = JSON.parse(localStorage.getItem('xsp_store') || 'null'); if (o && o.s && o.k) { s = o.s; k = o.k; history.replaceState(null, '', '#s=' + encodeURIComponent(s) + '&k=' + encodeURIComponent(k)); } } } catch (e) {} return { shop: s, key: k, day: null }; })();
   var API = 'https://script.google.com/macros/s/AKfycbx4gIHCi_QL_Gw9eV8x8luH9sba9__yHoRrwWKUpr4fJuR4WW78vSp6Moe9qn37evnUtw/exec';
-  var PAGE_VER = 'be639125a7'; // GitHub Pages の画面の版（tools/build-pages.mjs が入れる）。新しい版が出ていたら開き直す
+  var PAGE_VER = '617986781b'; // GitHub Pages の画面の版（tools/build-pages.mjs が入れる）。新しい版が出ていたら開き直す
   function checkVer() {
     if (PAGE_VER.indexOf('__') === 0 || (window.google && google.script)) return;
     fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (v) {
@@ -1306,7 +1305,7 @@
       ['todo', 'まだ出していない投稿がここに出ます。0件になれば今日の分は終わりです。'],
       ['seg', '開店前と夜の2回あります。押して切り替えます。'],
       ['preview', 'シフトから画像と文が自動でできています。名前と時間は開くたびにシフトから読み直します。'],
-      ['post', '上の画像と文で良ければ「X に投稿」を押して、出てきた画面で X を選びます。X で「ポスト」を押せば完了です。直したい時は下へスクロールして直します（下にも「X に投稿」が出ます）。'],
+      ['post', '下の画像と文で良ければ「X に投稿」を押して、出てきた画面で X を選びます。X で「ポスト」を押せば完了です。直したい時は下へスクロールして直します（下にも「X に投稿」が出ます）。'],
       ['posted', '出し終わると時刻が付きます。間違えた時は「取り消す」。'],
     ] },
     { title: 'うまく出ない時', hint: '画像だけ・文だけになった時', steps: [
