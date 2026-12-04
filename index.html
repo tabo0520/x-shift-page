@@ -99,6 +99,10 @@
   .hours .hnote.warn span::before { content:'▲ '; color:var(--warn); }
   .hours .hnote.warn { color:var(--ink); }
   .hours .hnote button { flex:none; min-height:44px; padding:0 4px; color:var(--link); font-weight:600; font-size:15px; }
+  .hours .hrow.ev { margin-top:12px; }
+  .hours .hrow.ev .hl { flex:none; padding-right:8px; }
+  .hours .hrow.ev input { flex:1; min-width:0; min-height:44px; font-size:17px; border:0; background:transparent; color:var(--link); text-align:right; padding:0 8px; }
+  .hours .hrow.ev input::placeholder { color:var(--sub); }
   .fx-form .row2 { display:grid; grid-template-columns:1fr 1fr; }
   .fx-form .row2 .field + .field { border-top:0; border-left:1px solid var(--line); }
   .fx-btns { display:grid; gap:8px; margin-top:12px; }
@@ -307,8 +311,8 @@
 </style>
 </head>
 <body>
-<div class="boot" id="boot" hidden><span class="spin" aria-hidden="true"></span><span id="bootMsg">今日のシフトを読んでいます</span></div>
-<main id="app">
+<div class="boot" id="boot"><span class="spin" aria-hidden="true"></span><span id="bootMsg">今日のシフトを読んでいます</span></div>
+<main id="app" hidden>
   <header>
     <div class="t">
       <p class="date num" id="date"></p>
@@ -358,6 +362,8 @@
   <section class="hours" data-tour="hours">
     <div class="hrow"><span class="hl">今日の営業時間</span><select id="hOpen" aria-label="開店の時刻"></select><span aria-hidden="true">〜</span><select id="hClose" aria-label="閉店の時刻"></select></div>
     <p class="hnote" id="hNote"></p>
+    <div class="hrow ev" data-tour="event"><label class="hl" for="evIn">今日のイベント</label><input id="evIn" type="text" maxlength="40" enterkeyhint="done" autocomplete="off" placeholder="なし"></div>
+    <p class="hnote" id="evNote"></p>
   </section>
   <section class="people" data-tour="people">
     <div class="hd"><h2 id="peopleH">この回に載せる人</h2>
@@ -478,7 +484,7 @@
   // GAS の画面：サーバーが今日の分を入れて渡す。GitHub Pages の画面：URL の # の後ろ（s＝店番号・k＝店の鍵）から読んで、API で取りに行く
   var BOOT = (function () { var q = new URLSearchParams(location.hash.slice(1)), s = q.get('s') || '', k = q.get('k') || ''; try { if (s && k) localStorage.setItem('xsp_store', JSON.stringify({ s: s, k: k })); else { var o = JSON.parse(localStorage.getItem('xsp_store') || 'null'); if (o && o.s && o.k) { s = o.s; k = o.k; history.replaceState(null, '', '#s=' + encodeURIComponent(s) + '&k=' + encodeURIComponent(k)); } } } catch (e) {} return { shop: s, key: k, day: null }; })();
   var API = 'https://script.google.com/macros/s/AKfycbx4gIHCi_QL_Gw9eV8x8luH9sba9__yHoRrwWKUpr4fJuR4WW78vSp6Moe9qn37evnUtw/exec';
-  var PAGE_VER = '14f1d00dcd'; // GitHub Pages の画面の版（tools/build-pages.mjs が入れる）。新しい版が出ていたら開き直す
+  var PAGE_VER = '37e5015663'; // GitHub Pages の画面の版（tools/build-pages.mjs が入れる）。新しい版が出ていたら開き直す
   function checkVer() {
     if (PAGE_VER.indexOf('__') === 0 || (window.google && google.script)) return;
     fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (v) {
@@ -529,7 +535,7 @@
       else if (m.photoKnown && !m.photo) { m.photo = PHS.get(m.photoId); if (!m.photo) miss = true; }
     }); });
     PHS.flush();
-    if (miss && !state.refetch) { state.refetch = true; run('apiDay', BOOT.shop, BOOT.key).then(function (x) { setDay(x); draw(); }).catch(function () { }).finally(function () { state.refetch = false; }); } // 端末から消えていた写真はもらい直す
+    if (miss && !state.refetch) { state.refetch = true; state.refetchP = run('apiDay', BOOT.shop, BOOT.key).then(function (x) { setDay(x); draw(); }).catch(function () { }).finally(function () { state.refetch = false; }); } // 端末から消えていた写真はもらい直す
     var map = {};
     d.slots[0].members.forEach(function (m) { map[m.name] = m.photo; });
     d.slots.forEach(function (s) { s.members.forEach(function (m) { if (m.photoSame && !m.photo) m.photo = map[m.name] || ''; }); });
@@ -635,6 +641,7 @@
     drawText(p);
     $('eventLine').textContent = d.event ? 'イベント：' + d.event : '';
     drawHours(d);
+    drawEvent(d);
     // 載せる人（丸・写真・名前・時間・X の ID。どれも押すとその場で直せる）。打っている途中・時刻を選んでいる途中は描き直さない
     var all = cur().members, off = state.off[state.slot];
     $('peopleH').textContent = XPB.SLOT_LABEL[state.slot] + 'に載せる人（' + all.filter(function (m) { return !off[m.name]; }).length + '人）';
@@ -838,16 +845,19 @@
   });
   $('w-cut').addEventListener('change', function () { state.slot = 'late'; saveWords({ lateFrom: $('w-cut').value }); });
 
-  var drawSeq = 0;
+  var drawSeq = 0, drawP = Promise.resolve();
   function drawImage(p) {
     var img = $('img'), skel = $('skel'), seq = ++drawSeq;
     if (pendingN > 0) return; // 保存の返事を待っている間は描かない（返事が来たら描き直す）
     skel.classList.remove('over'); skel.hidden = false; skel.innerHTML = '<span style="display:grid;justify-items:center"><span class="spin" aria-hidden="true"><\/span>画像を作っています<\/span>';
-    renderPng(p).then(function (r) {
+    drawP = renderPng(p).then(function (r) {
       if (seq !== drawSeq || effective().slot !== p.slot) return; // 後から頼んだ描画を優先
       img.src = r.url; img.alt = p.shopName + ' ' + XPB.SLOT_LABEL[p.slot] + 'の出勤の画像'; img.hidden = false; skel.hidden = true;
+      return img.decode ? img.decode().catch(function () { }) : null; // 画面に出せる所まで読み終えるのを待つ
     }).catch(function (e) { skel.textContent = e.message + '（「読み直す」を押す）'; img.hidden = true; });
   }
+  // 後から描き直しが入っていたら、一番新しい描画まで待つ
+  function drawSettled() { var p = drawP; return p.then(function () { return p === drawP ? null : drawSettled(); }); }
 
   // 直した物がまだ画像と文に入っていない間は、くるくるを出す（2026-12-04 オーナー「すぐ反映しない時はローディングマークを出す」）
   var SPIN = '<span class="spin" aria-hidden="true"><\/span> ', pendingN = 0;
@@ -1182,6 +1192,33 @@
       .finally(function () { $('hOpen').disabled = $('hClose').disabled = false; });
   }
   $('hOpen').onchange = function () { sendHours(this.value, $('hClose').value); };
+
+  // ===== 今日のイベント名（2026-12-04 オーナー「今日のイベント名も編集できるように」）。今日の投稿だけ。イベント表は変えない =====
+  function drawEvent(d) {
+    var el = $('evIn'), info = d.eventInfo || {}, n = $('evNote');
+    if (document.activeElement !== el) el.value = d.event || '';
+    if (info.manual) {
+      n.innerHTML = '<span>今日だけ変えています（イベント表では' + (info.db ? '「' + esc(info.db) + '」' : '無し') + '）</span><button id="evReset">元に戻す</button>';
+      $('evReset').onclick = function () { sendEvent(null); };
+    } else n.innerHTML = '<span>' + (d.event ? 'イベント表から読んでいます。直すと今日の画像だけ変わります（イベント表は変わりません）' : 'イベント表に今日の分はありません。入れると今日の画像に載ります') + '</span>';
+  }
+  function sendEvent(name) {
+    var el = $('evIn'); el.disabled = true;
+    $('evNote').innerHTML = '<span>' + SPIN + 'イベント名を入れています</span>';
+    pending('イベント名を入れています');
+    return run('apiFix', BOOT.shop, BOOT.key, { type: 'event', name: name }).then(function (d) {
+      pendingEnd(); setDay(d); draw();
+      toast(name === null ? 'イベント名をイベント表どおりに戻しました' : name ? '今日のイベントを「' + d.event + '」にしました（画像に入りました）' : '今日はイベントを載せません');
+    }).catch(function (e) { pendingEnd(); toast(e.message); draw(); })
+      .finally(function () { el.disabled = false; drawEvent(state.day); });
+  }
+  $('evIn').addEventListener('focus', function () { var el = this; setTimeout(function () { el.scrollIntoView({ block: 'center' }); }, 300); });
+  $('evIn').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); this.blur(); } }); // 変換の確定の Enter は使わない
+  $('evIn').addEventListener('blur', function () {
+    var v = this.value.replace(/\s+/g, ' ').trim();
+    if (v === (state.day.event || '')) { this.value = v; return; }
+    sendEvent(v || (state.day.eventInfo || {}).db ? v : null); // イベント表に無い日に空にした時は「イベント表どおり」と同じ
+  });
   $('hClose').onchange = function () { sendHours($('hOpen').value, this.value); };
   function renderFix() {
     var ul = $('fxList'); ul.innerHTML = '';
@@ -1334,6 +1371,10 @@
       ['hours', '昼から開ける日などは、ここで開店と閉店の時刻を選びます。選ぶとすぐ画像と文に入ります。'],
       ['preview', '変えるのはその日だけ。次の日は店舗マスタどおりに戻ります。'],
     ] },
+    { title: '今日のイベント名を直す', hint: 'イベント表と違う・急にイベントをやる日', steps: [
+      ['event', 'ふだんはイベント表のイベント名が入っています。押すと直せます。空にすると、今日は画像にイベントを載せません。'],
+      ['preview', '直すとすぐ画像に入ります。変えるのは今日の投稿だけで、イベント表は変わりません。'],
+    ] },
     { title: '閉店後のお礼を出す', hint: '本日もご来店ありがとうございました＋出勤メンバー', steps: [
       ['thanks', '「閉店後」は、お礼と、日付を超えた次の営業日の出勤メンバーの投稿です（12/4 の閉店後なら 12/5 の人）。閉店の1時間前からは、開くと最初にこれが出ます。'],
       ['words', 'お礼の言葉は「文の言葉」の「閉店後の書き出し」で変えられます。空なら「本日もご来店ありがとうございました！」。'],
@@ -1406,21 +1447,32 @@
   function endTour() { if (!tour) return; tour.hole.remove(); tour.tip.remove(); tour = null; }
 
   // ===== 始める =====
+  // 画像（投稿の画像・背景・写真）を全部読み終えるまで、読み込み中の画面のまま（2026-12-04 オーナー「画像を読み込み終わるまで画面を表示させないで」）
   function start(day) {
+    $('app').hidden = true; $('boot').hidden = false; $('bootMsg').textContent = '画像を読み込んでいます';
+    state.refetchP = null;
     setDay(day); state.slot = pickSlot(day);
-    $('boot').hidden = true; $('app').hidden = false;
+    // 背景：前に読んだ物が端末にあれば、最初の描画から使う（違っていたら読み直す）
+    var tplP = null;
+    if (day.hasTemplate) {
+      var tc = null; try { tc = JSON.parse(localStorage.getItem('xsp_tpl_' + BOOT.shop) || 'null'); } catch (e) { tc = null; }
+      if (tc && tc.id === day.templateId && tc.url) { state.tpl = tc.url; resetPng(); }
+      else tplP = run('apiTemplate', BOOT.shop, BOOT.key).then(function (u) { setTpl(u, day.templateId); }).catch(function () {});
+    }
     homeTip();
     fillWords();
     draw();
-    // もう1つの回の画像も先に作っておく（切り替えた時に待たない）
-    setTimeout(function () { var keep = state.slot; state.slot = keep === 'open' ? 'late' : 'open'; var q = effective(); state.slot = keep; if (q.members.length) renderPng(q).catch(function () {}); }, 400);
-    // 背景：前に読んだ物が端末にあれば、すぐ使う（違っていたら読み直す）
-    if (day.hasTemplate) {
-      var tc = null; try { tc = JSON.parse(localStorage.getItem('xsp_tpl_' + BOOT.shop) || 'null'); } catch (e) { tc = null; }
-      if (tc && tc.id === day.templateId && tc.url) { state.tpl = tc.url; resetPng(); draw(); }
-      else run('apiTemplate', BOOT.shop, BOOT.key).then(function (u) { setTpl(u, day.templateId); }).catch(function () {});
-    }
     showBg();
+    var shown = false, show = function () {
+      if (shown) return; shown = true;
+      $('boot').hidden = true; $('app').hidden = false; floatSync();
+      // もう1つの回の画像も先に作っておく（切り替えた時に待たない）
+      setTimeout(function () { var keep = state.slot; state.slot = keep === 'open' ? 'late' : 'open'; var q = effective(); state.slot = keep; if (q.members.length) renderPng(q).catch(function () {}); }, 400);
+    };
+    Promise.all([tplP, state.refetchP]).then(drawSettled).then(function () {
+      return Promise.all([].map.call(document.querySelectorAll('#plist img'), function (i) { return i.decode ? i.decode().catch(function () { }) : null; })); // 一覧の写真
+    }).then(show, show);
+    setTimeout(show, 25000); // 電波が悪くて画像が来ない時も、25秒で画面は出す（画像の所はくるくるのまま）
     // GAS の画面からは、帯の無い新しい画面へ（新しい入口が決まっている時だけ）
     if (window.google && google.script && day.pageUrl) {
       var a = document.createElement('a'); a.className = 'newpage'; a.target = '_top'; a.rel = 'noopener';
