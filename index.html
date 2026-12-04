@@ -580,6 +580,7 @@
     ['open', 'late', 'thanks'].forEach(function (slot) {
       var s = d.slots.filter(function (x) { return x.slot === slot; })[0];
       var b = $('tab-' + slot);
+      b.hidden = !s; if (!s) return; // 古い版の覚えた分（閉店後の回が無い）でも止めない
       b.setAttribute('aria-selected', String(slot === state.slot));
       var label = slot === 'open' ? '開店前' : slot === 'thanks' ? '閉店後' : '夜 ' + XPB.publicTime(d.lateFrom) + '〜';
       b.innerHTML = '<span class="st ' + (s.postedAt ? 'done' : 'need') + '" aria-hidden="true">' + (s.postedAt ? '✓' : '') + '<\/span>' + label + '<span class="sr" style="position:absolute;left:-9999px">' + (s.postedAt ? ' 投稿済み' : ' まだ') + '<\/span>';
@@ -1338,7 +1339,7 @@
     // 前に開いた今日の分があれば、すぐ出してから裏で新しい分に入れ替える（2026-12-03 オーナー「早く」）
     var cached = null;
     try { cached = JSON.parse(localStorage.getItem('xsp_day_' + BOOT.shop) || 'null'); } catch (e) { cached = null; }
-    if (cached && BOOT.key && String(cached.shop) === String(BOOT.shop) && cached.date === bizDay()) {
+    if (cached && BOOT.key && String(cached.shop) === String(BOOT.shop) && cached.date === bizDay() && (cached.slots || []).length === 3 && cached.open) { // 版の違う覚えた分は使わない
       start(cached);
       $('reloadBtn').disabled = true; $('reloadLabel').innerHTML = '<span class="spin" aria-hidden="true"><\/span> 読んでいます';
       run('apiDay', BOOT.shop, BOOT.key).then(function (d) { setDay(d); showErr(''); draw(); fillWords(); })
