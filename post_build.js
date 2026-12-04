@@ -171,7 +171,7 @@ var XPB = (function () {
     if (!ms.length) return make(thanks ? '' : p.slot === 'open' ? '出勤メンバーは店頭でご確認ください' : 'このあとの出勤はありません', true, true);
     var full = function (x) { return (x.label || dispName(x.name)) + ' ' + (x.short || shortTime(x.start) + '-' + shortTime(x.end)) + (x.xId ? ' ' + x.xId : ''); };
     var bare = function (x) { return (x.label || dispName(x.name)) + (x.xId ? ' ' + x.xId : ''); };
-    var withTime = ms.map(thanks ? bare : full).join('\n'), noTime = ms.map(bare).join('\n');
+    var withTime = ms.map(full).join('\n'), noTime = ms.map(bare).join('\n');
     var tries = [make(withTime, true, true), make(withTime, false, true), make(withTime, false, false), make(noTime, false, false)];
     for (var i = 0; i < tries.length; i++) if (xLength(tries[i]) <= X_LIMIT) return tries[i];
     for (var k = ms.length - 1; k >= 1; k--) {
@@ -243,15 +243,15 @@ var XPB = (function () {
     var dx = W - pad - 56; // 曜日のはんこは右上（数字の幅は書体で変わるので、日付の横には置かない）
     sh.push({ k: 'circle', cx: dx, cy: 178, r: 56, fill: pal.accent });
     sh.push({ k: 'text', x: dx, y: 198, text: dowOf(p.date), size: 56, weight: 800, fill: pal.onAccent, anchor: 'middle' });
-    var title = p.slot === 'open' ? '本日の出勤' : p.slot === 'thanks' ? 'ご来店ありがとうございました' : publicTime(p.lateFrom || DEFAULT_LATE_FROM) + '以降の出勤';
+    var title = p.slot !== 'late' ? '本日の出勤' : publicTime(p.lateFrom || DEFAULT_LATE_FROM) + '以降の出勤';
     sh.push({ k: 'text', x: pad, y: 304, text: title, size: fitSize(title, 52, W - pad * 2), fit: W - pad * 2, weight: 800, fill: pal.accent });
-    if (p.hours && p.slot !== 'thanks') sh.push({ k: 'text', x: W - pad, y: 300, text: '営業 ' + p.hours, size: 36, weight: 700, fill: pal.ink, anchor: 'end' });
+    if (p.hours) sh.push({ k: 'text', x: W - pad, y: 300, text: '営業 ' + p.hours, size: 36, weight: 700, fill: pal.ink, anchor: 'end' });
     sh.push({ k: 'line', x1: pad, y1: 336, x2: W - pad, y2: 336, stroke: pal.ink, sw: 3 });
     // 中：写真 → 名前 → 時間
     var top = 368, bottom = p.event ? H - 156 : H - 72;
     var list = p.members || [];
     if (!list.length) {
-      sh.push({ k: 'text', x: W / 2, y: (top + bottom) / 2, text: p.slot === 'open' ? '出勤は店頭でご確認ください' : p.slot === 'thanks' ? '本日もありがとうございました' : 'このあとの出勤はありません', size: 48, weight: 700, fill: pal.sub, anchor: 'middle' });
+      sh.push({ k: 'text', x: W / 2, y: (top + bottom) / 2, text: p.slot === 'open' ? '出勤は店頭でご確認ください' : p.slot === 'thanks' ? '出勤は店頭でご確認ください' : 'このあとの出勤はありません', size: 48, weight: 700, fill: pal.sub, anchor: 'middle' });
     } else {
       var gap = 20;
       var g = gridLayout(list.length, W - pad * 2, bottom - top - (list.length > 24 ? 50 : 0), gap);

@@ -445,7 +445,7 @@
   // 動かない時に、原因を画面の上に出す（失敗の画面）
   window.onerror = function (m, f, l, c) { var b = document.getElementById('errBox'); if (b) b.innerHTML = '<div class="err"><b>画面の不具合<\/b><br>' + String(m).replace(/[<]/g, '&lt;') + '（' + l + ':' + c + '）<\/div>'; };
 </script>
-<script src="post_build.js?v=4cdeb6685f"></script>
+<script src="post_build.js?v=d2ac1c0944"></script>
 <script>
 (function () {
   // GAS の画面：サーバーが今日の分を入れて渡す。GitHub Pages の画面：URL の # の後ろ（s＝店番号・k＝店の鍵）から読んで、API で取りに行く
@@ -463,8 +463,8 @@
   function slotOf(day, k) { return day.slots.filter(function (s) { return s.slot === k; })[0]; }
   function pickSlot(day) {
     var th = slotOf(day, 'thanks');
-    // 閉店後：ゆうべの分（朝〜昼）がまだなら最初に出す。今日の分は閉店の1時間前から
-    if (th && !th.postedAt && ((th.date !== day.date && new Date().getHours() < 12) || (th.date === day.date && closeDue(day)))) return 'thanks';
+    // 閉店後（次の営業日のメンバー）：閉店の1時間前から最初に出す。朝6時を過ぎてまだ出していなければ（6時より後に閉める店）昼まで最初に出す
+    if (th && !th.postedAt && ((th.date === day.date && new Date().getHours() < 12) || (th.date !== day.date && closeDue(day)))) return 'thanks';
     // 夜の作成の時刻（17時）を過ぎていて、開店前が出し終わっていれば夜を先に見せる
     var h = new Date().getHours();
     var open = day.slots[0];
@@ -556,16 +556,16 @@
   function fmtDate(ymd) { var p = ymd.split('-').map(Number); return p[1] + '/' + p[2] + '(' + XPB.dowOf(ymd) + ') の投稿'; }
   function draw() {
     var d = state.day, p = effective();
-    $('date').innerHTML = fmtDate(p.date) + (p.date !== d.date ? '（ゆうべの営業）' : '') + (d.stage === 'test' ? '<span class="stage">テスト中<\/span>' : '');
+    $('date').innerHTML = (p.slot === 'thanks' ? fmtDate(p.date).replace(' の投稿', '') + ' の出勤メンバー（閉店後に出す）' : fmtDate(p.date)) + (d.stage === 'test' ? '<span class="stage">テスト中<\/span>' : '');
     $('shop').textContent = d.shopName;
-    var due = d.slots.filter(function (s) { return s.slot !== 'thanks' || s.date !== d.date || closeDue(d); }); // 閉店後：ゆうべの分はすぐ・今日の分は閉店の1時間前から数える
+    var due = d.slots.filter(function (s) { return s.slot !== 'thanks' || s.date === d.date || closeDue(d); }); // 閉店後：閉店の1時間前から数える（朝6時〜夕方はゆうべの閉店後の分なので数える）
     var left = due.filter(function (s) { return !s.postedAt; }).length;
     var todo = $('todo');
     todo.className = 'todo ' + (left ? 'need' : 'done');
     todo.innerHTML = left
       ? '<span class="mark">!<\/span><span>まだ出していない投稿 ' + left + '件<br><span class="sub">' + due.filter(function (s) { return !s.postedAt; }).map(function (s) { return XPB.SLOT_LABEL[s.slot]; }).join('・') + 'の分<\/span><\/span>'
       : '<span class="mark">✓<\/span><span>' + (due.length < d.slots.length ? '今出す分は全部出しました' : '今日の分は全部出しました') + '<\/span>';
-    var past = p.date !== d.date; // ゆうべの閉店後を見ている：営業時間と人の直しは今日の分なので隠す（ゆうべの分は出すだけ）
+    var past = p.date !== d.date; // 閉店後で次の営業日の分を見ている：営業時間と人の直しは今日の分なので隠す（次の日の分は出すだけ）
     document.querySelector('.hours').hidden = past; $('fixBtn').hidden = past;
     ['open', 'late', 'thanks'].forEach(function (slot) {
       var s = d.slots.filter(function (x) { return x.slot === slot; })[0];
@@ -1188,9 +1188,9 @@
       ['preview', '変えるのはその日だけ。次の日は店舗マスタどおりに戻ります。'],
     ] },
     { title: '閉店後のお礼を出す', hint: '本日もご来店ありがとうございました＋出勤メンバー', steps: [
-      ['thanks', '「閉店後」を押すと、その日に出た全員の名前でお礼の投稿ができます。閉店の1時間前からは、開くと最初にこれが出ます。'],
+      ['thanks', '「閉店後」は、お礼と、日付を超えた次の営業日の出勤メンバーの投稿です（12/4 の閉店後なら 12/5 の人）。閉店の1時間前からは、開くと最初にこれが出ます。'],
       ['words', 'お礼の言葉は「文の言葉」の「閉店後の書き出し」で変えられます。空なら「本日もご来店ありがとうございました！」。'],
-      ['post', '「X に投稿」で出します。日付が変わっても、次の日の夕方4時までは、ゆうべの営業の出勤（タブに日付が出ます）のお礼が出せます。'],
+      ['post', '「X に投稿」で出します。朝6時を過ぎても夕方4時までは、同じタブから出せます。'],
     ] },
     { title: '今日の写真を変える', hint: '今日だけ別の写真にしたい時', steps: [
       ['people', '名前の右の ⓘ を押すと、その人の写真が全部出ます。毎日この中から1枚が選ばれます（同じ日は同じ写真）。'],
