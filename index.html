@@ -86,13 +86,15 @@
   .fx-list li.gone > button { color:var(--sub); text-decoration:line-through; }
   .fx-list .back { flex:none; min-height:44px; padding:0 16px; color:var(--link); font-weight:600; font-size:15px; }
   .fx-add { width:100%; margin-top:12px; }
-  .fx-open { display:flex; align-items:center; gap:12px; min-height:56px; padding:8px 16px; margin-bottom:8px; }
-  .fx-open span { flex:1; font-size:17px; }
-  .fx-open select { flex:none; max-width:60%; min-height:44px; font-size:17px; border:0; background:transparent; color:var(--link); text-align:right; }
-  .fx-open-note { font-size:13px; color:var(--sub); margin:0 4px 16px; line-height:1.5; }
-  .openwarn { display:flex; align-items:center; gap:8px; background:var(--card); border-radius:var(--r-card); padding:10px 8px 10px 16px; margin:0 0 12px; font-size:15px; line-height:1.5; }
-  .openwarn span { flex:1; }
-  .openwarn button { flex:none; min-height:44px; padding:0 8px; color:var(--link); font-weight:600; font-size:15px; }
+  .hours { margin:0 0 24px; }
+  .hours .hrow { display:flex; align-items:center; gap:4px; background:var(--card); border-radius:var(--r-card); min-height:56px; padding:4px 8px 4px 16px; }
+  .hours .hl { flex:1; font-size:17px; }
+  .hours select { flex:none; min-height:44px; font-size:17px; font-variant-numeric:tabular-nums; border:0; background:transparent; color:var(--link); padding:0 4px; }
+  .hours .hnote { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--sub); margin:6px 16px 0; line-height:1.5; }
+  .hours .hnote span { flex:1; }
+  .hours .hnote.warn span::before { content:'▲ '; color:var(--warn); }
+  .hours .hnote.warn { color:var(--ink); }
+  .hours .hnote button { flex:none; min-height:44px; padding:0 4px; color:var(--link); font-weight:600; font-size:15px; }
   .fx-form .row2 { display:grid; grid-template-columns:1fr 1fr; }
   .fx-form .row2 .field + .field { border-top:0; border-left:1px solid var(--line); }
   .fx-btns { display:grid; gap:8px; margin-top:12px; }
@@ -317,7 +319,10 @@
     <div class="posted" id="posted" data-tour="posted"></div>
   </div>
 
-  <p class="openwarn" id="openWarn" hidden><span>開店の3時間以上前から入る人がいる。昼営業の日なら、今日の開店の時刻を変えて</span><button id="openWarnBtn">開店を変える</button></p>
+  <section class="hours" data-tour="hours">
+    <div class="hrow"><span class="hl">今日の営業時間</span><select id="hOpen" aria-label="開店の時刻"></select><span aria-hidden="true">〜</span><select id="hClose" aria-label="閉店の時刻"></select></div>
+    <p class="hnote" id="hNote"></p>
+  </section>
   <section class="people" data-tour="people">
     <div class="hd"><h2 id="peopleH">この回に載せる人</h2>
       <button id="fixBtn" data-tour="fix"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>人を足す・直す</button></div>
@@ -380,8 +385,6 @@
     </div></div>
     <p class="fx-note">直すのは今日の投稿だけ。店のシフト表は変わりません</p>
     <div id="fxListView">
-      <label class="fx-open group"><span>今日の開店</span><select id="fx-open" aria-label="今日の開店の時刻"></select></label>
-      <p class="fx-open-note">これより前の出勤は、投稿では開店の時刻にそろえます（準備の時間を載せない）。昼営業の日はここを変えます</p>
       <ul class="fx-list group" id="fxList" style="list-style:none;margin:0;padding:0"></ul>
       <button class="secondary fx-add" id="fxAdd"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>人を足す</button>
     </div>
@@ -436,7 +439,7 @@
   // 動かない時に、原因を画面の上に出す（失敗の画面）
   window.onerror = function (m, f, l, c) { var b = document.getElementById('errBox'); if (b) b.innerHTML = '<div class="err"><b>画面の不具合<\/b><br>' + String(m).replace(/[<]/g, '&lt;') + '（' + l + ':' + c + '）<\/div>'; };
 </script>
-<script src="post_build.js?v=c73f20a067"></script>
+<script src="post_build.js?v=7785bdff8a"></script>
 <script>
 (function () {
   // GAS の画面：サーバーが今日の分を入れて渡す。GitHub Pages の画面：URL の # の後ろ（s＝店番号・k＝店の鍵）から読んで、API で取りに行く
@@ -554,7 +557,7 @@
     });
     drawText(p);
     $('eventLine').textContent = d.event ? 'イベント：' + d.event : '';
-    $('openWarn').hidden = !(d.open && d.open.early && !d.open.manual);
+    drawHours(d);
     // 載せる人（iOS の選ぶ一覧）
     var all = cur().members, off = state.off[state.slot], ul = $('plist');
     $('peopleH').textContent = (state.slot === 'open' ? '開店前' : '夜') + 'に載せる人（' + all.filter(function (m) { return !off[m.name]; }).length + '人）';
@@ -967,17 +970,32 @@
     sel.innerHTML = opts.map(function (t) { return '<option value="' + t + '"' + (t === cur ? ' selected' : '') + '>' + tLabel(t) + '<\/option>'; }).join('');
   }
   function fxFoot(msg, err, busy) { $('fxFoot').innerHTML = (busy ? '<span class="spin" aria-hidden="true"><\/span> ' : '') + esc(msg || ''); $('fxFoot').className = 'foot' + (err ? ' err' : ''); }
-  function fillOpen() {
-    var o = state.day.open || {}, sel = $('fx-open'), opts = [];
-    for (var m = 8 * 60; m <= 23 * 60 + 30; m += 30) opts.push(Math.floor(m / 60) + ':' + ('0' + (m % 60)).slice(-2));
-    var norm = function (t) { var x = /^(\d{1,2}):(\d{2})$/.exec(t || ''); return x ? Number(x[1]) + ':' + x[2] : ''; };
-    var cur = o.manual ? norm(o.time) : '';
-    if (cur && opts.indexOf(cur) < 0) opts.push(cur);
-    sel.innerHTML = '<option value="">' + (o.master ? '店舗マスタどおり（' + esc(tLabel(norm(o.master))) + '）' : '店舗マスタどおり（営業時間なし）') + '<\/option>'
-      + opts.map(function (t) { return '<option value="' + t + '"' + (t === cur ? ' selected' : '') + '>' + tLabel(t) + '<\/option>'; }).join('');
+  // 今日の営業時間（その日だけ変えられる。開店より前の出勤は、投稿では開店の時刻から。2026-12-04 オーナー）
+  function hm(t) { var x = /^(\d{1,2}):(\d{2})$/.exec(t || ''); return x ? Number(x[1]) + ':' + x[2] : ''; }
+  function timeOpts(sel, from, to, cur) {
+    var opts = [];
+    for (var m = from * 60; m <= to * 60; m += 30) opts.push(Math.floor(m / 60) + ':' + ('0' + (m % 60)).slice(-2));
+    if (cur && opts.indexOf(cur) < 0) { opts.push(cur); opts.sort(function (a, b) { return XPB.toMin(a) - XPB.toMin(b); }); }
+    sel.innerHTML = (cur ? '' : '<option value="" selected>―<\/option>') + opts.map(function (t) { return '<option value="' + t + '"' + (t === cur ? ' selected' : '') + '>' + tLabel(t) + '<\/option>'; }).join('');
   }
+  function drawHours(d) {
+    var o = d.open || {};
+    timeOpts($('hOpen'), 8, 23.5, hm(o.time)); timeOpts($('hClose'), 12, 30, hm(o.close));
+    var n = $('hNote');
+    if (o.manual) { n.className = 'hnote'; n.innerHTML = '<span>今日だけ変えています。これより前の出勤は、開店の時刻から載せます<\/span><button id="hReset">元に戻す<\/button>'; $('hReset').onclick = function () { sendHours('', ''); }; }
+    else if (o.early) { n.className = 'hnote warn'; n.innerHTML = '<span>開店の3時間以上前から入る人がいる。昼営業の日なら、上で開店の時刻を変えて<\/span>'; }
+    else { n.className = 'hnote'; n.innerHTML = '<span>' + (o.time ? '店舗マスタの営業時間。これより前の出勤は、開店の時刻から載せます' : '店舗マスタに今日の営業時間が無い。選ぶと、これより前の出勤は開店の時刻から載せます') + '<\/span>'; }
+  }
+  function sendHours(op, cl) {
+    $('hOpen').disabled = $('hClose').disabled = true;
+    return run('apiFix', BOOT.shop, BOOT.key, { type: 'hours', open: op, close: cl }).then(function (d) {
+      setDay(d); draw(); toast(op || cl ? '今日の営業時間を ' + tLabel(hm(d.open.time)) + '〜' + tLabel(hm(d.open.close)) + ' にしました（画像と文に入りました）' : '今日の営業時間を店舗マスタどおりに戻しました');
+    }).catch(function (e) { toast(e.message); draw(); })
+      .finally(function () { $('hOpen').disabled = $('hClose').disabled = false; });
+  }
+  $('hOpen').onchange = function () { sendHours(this.value, $('hClose').value); };
+  $('hClose').onchange = function () { sendHours($('hOpen').value, this.value); };
   function renderFix() {
-    fillOpen();
     var ul = $('fxList'); ul.innerHTML = '';
     var rows = (state.day.roster || []).slice().sort(function (a, b) { return XPB.toMin(a.start) - XPB.toMin(b.start); });
     rows.forEach(function (r) {
@@ -1004,7 +1022,7 @@
   }
   function preOpen(r) {
     var o = state.day.open || {}, op = XPB.toMin(o.time), s = XPB.toMin(r.start), e = XPB.toMin(r.end);
-    return /^\d{1,2}:\d{2}$/.test(r.start || '') && !isNaN(op) && s < op && op - s < 180 && e > op;
+    return /^\d{1,2}:\d{2}$/.test(r.start || '') && !isNaN(op) && s < op && (o.manual || op - s < 180) && e > op;
   }
   function openFix() {
     if (tour) return;
@@ -1036,8 +1054,6 @@
       .finally(function () { ['fxSave', 'fxRemove', 'fxRestore'].forEach(function (id) { $(id).disabled = false; }); });
   }
   $('fixBtn').onclick = openFix;
-  $('openWarnBtn').onclick = function () { openFix(); setTimeout(function () { $('fx-open').focus(); }, 350); };
-  $('fx-open').onchange = function () { var t = this.value; sendFix({ type: 'open', time: t }, t ? '今日の開店を ' + tLabel(t) + ' にしました' : '今日の開店を店舗マスタどおりに戻しました'); };
   $('fxClose').onclick = closeFix; $('fxDone').onclick = closeFix;
   $('fsheet').addEventListener('click', function (e) { if (e.target === this) closeFix(); });
   if (window.visualViewport) visualViewport.addEventListener('resize', function () { $('fsheet').style.height = visualViewport.height + 'px'; $('fsheet').style.top = visualViewport.offsetTop + 'px'; });
@@ -1123,9 +1139,9 @@
       ['fix', '名前を押すと、名前・出・退を直せます。左にスワイプか「今日は外す」で今日の投稿から外します。「人を足す」で急に来た人を足せます。'],
       ['preview', '直すとすぐ画像と文に入ります。直すのは今日の投稿だけで、店のシフト表は変わりません。'],
     ] },
-    { title: '昼営業の日に開店の時刻を変える', hint: '開店前の準備の時間は投稿に載りません', steps: [
-      ['fix', '開店より前の出勤（準備の時間）は、投稿では開店の時刻にそろいます。開店の時刻は、ふだんは店舗マスタの営業時間です。'],
-      ['fix', '昼から開ける日は「人を足す・直す」を押し、一番上の「今日の開店」で時刻を選びます。画像の営業時間も一緒に変わります。'],
+    { title: '今日の営業時間を変える', hint: '昼営業の日など。開店前の準備の時間は投稿に載りません', steps: [
+      ['hours', 'ふだんは店舗マスタの営業時間です。開店より前の出勤（準備の時間）は、投稿では開店の時刻から載せます。'],
+      ['hours', '昼から開ける日などは、ここで開店と閉店の時刻を選びます。選ぶとすぐ画像と文に入ります。'],
       ['preview', '変えるのはその日だけ。次の日は店舗マスタどおりに戻ります。'],
     ] },
     { title: '今日の写真を変える', hint: '今日だけ別の写真にしたい時', steps: [

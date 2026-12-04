@@ -49,15 +49,16 @@ var XPB = (function () {
   }
   /** 開店前の準備の時間を載せない（2026-12-04 オーナー Yes「OPEN前の作業時間も反映されちゃう」）
    *  開店より前の出勤は開店の時刻に揃える。揃えるのは開店の3時間前まで（もっと早い人は昼営業の日かもしれないので触らず early で知らせる）
-   *  開店より前に帰る人・OPEN などの文字の時刻・退の無い行はそのまま。返す物：{entries, early: 開店の3時間以上前から入る人がいる} */
+   *  開店より前に帰る人・OPEN などの文字の時刻・退の無い行はそのまま。返す物：{entries, early: 開店の3時間以上前から入る人がいる}
+   *  all＝店の画面で営業時間を変えた日。店が決めた時刻なので、3時間の決まりなしに全員そろえる（2026-12-04 オーナー） */
   var PREP_MAX = 180;
-  function clampToOpen(entries, openT) {
+  function clampToOpen(entries, openT, all) {
     var op = toMin(openT), early = false;
     if (isNaN(op) || !/^\d{1,2}:\d{2}$/.test(String(openT))) return { entries: entries || [], early: false };
     var out = (entries || []).map(function (e) {
       var st = String(e.start == null ? '' : e.start).trim(), s = toMin(st), en = toMin(e.end);
       if (!/^\d{1,2}:\d{2}$/.test(st) || isNaN(s) || isNaN(en) || !String(e.name == null ? '' : e.name).trim() || s >= op) return e; // 退の無い行（休みなど）・名前の無い行は見ない
-      if (op - s >= PREP_MAX) { early = true; return e; }
+      if (!all && op - s >= PREP_MAX) { early = true; return e; }
       if (en <= op) return e;
       var c = {}; for (var k in e) c[k] = e[k];
       c.start = openT; c.realStart = st;
