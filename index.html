@@ -9,397 +9,458 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>X出勤投稿</title>
 <style>
-  /* 色は意味の名前で決める（dashboard-standard 2・5）。iOS の標準の色に合わせる */
+  /* 2026-12-04 作り直し（v2）。考え方：「画面＝これから出す X の投稿そのもの」。主役は投稿の下見（文＋横にめくる画像）だけ。ほかは灰色に下げる
+     色：hq の Pigment（紙と墨）。主の色＝店のブランドの色（画像と同じ）。状態の色は役ごとに1つ（まだ＝朱・済み＝緑・下書き＝藤） */
   :root {
-    --bg:#F2F2F7; --card:#FFFFFF; --fill:rgba(118,118,128,.12); --ink:#000000; --sub:rgba(60,60,67,.72); --line:rgba(60,60,67,.18);
-    --danger:#FF3B30; --warn:#FF9500; --ok:#34C759; --link:#007AFF; --x-bg:#0F1419; --x-ink:#FFFFFF; --scrim:rgba(0,0,0,.55);
-    --r-card:14px; --r-ctl:10px; --seg-on:#FFFFFF;
+    --bg:#F9F5EE; --card:#FFFDF9; --fill:#EFEDE9; --ink:#13110F; --sub:#5B5853; --faint:#75726C; --line:#E2DED8; --line2:#D4D0CB;
+    --danger:#BA3B2C; --danger-bg:#FFE1DA; --ok:#1A7F63; --ok-bg:#D8EFE4; --warn:#755501; --warn-bg:#F3E8CD; --link:#25769B; --focus:#586B9F;
+    --tag:#714C6D; --tag-bg:#F2E4EE; --scrim:rgba(19,17,15,.52);
+    --brand-l:#C2386B; --brand-d:#E77795; --brand:var(--brand-l); --on-brand:#FFFFFF; --brand-soft:#F3D3DF;
+    --r-lg:18px; --r-md:12px; --r-sm:8px;
+    --bar-h:104px;
   }
   @media (prefers-color-scheme: dark) {
-    :root { --bg:#000000; --card:#1C1C1E; --fill:rgba(118,118,128,.24); --ink:#FFFFFF; --sub:rgba(235,235,245,.68); --line:rgba(84,84,88,.6);
-      --danger:#FF453A; --warn:#FF9F0A; --ok:#30D158; --link:#0A84FF; --x-bg:#EFF3F4; --x-ink:#0F1419; --scrim:rgba(0,0,0,.7); --seg-on:#636366; }
+    :root:not([data-theme="light"]) { --bg:#13110F; --card:#1E1C19; --fill:#2B2925; --ink:#F3EFE8; --sub:#A8A49E; --faint:#8E8A84; --line:#2F2C28; --line2:#423F3B;
+      --danger:#F17661; --danger-bg:#3D0705; --ok:#60B394; --ok-bg:#00251B; --warn:#C49932; --warn-bg:#2A1B01; --link:#62AACE; --focus:#8A9FD3;
+      --tag:#BB90B3; --tag-bg:#281726; --scrim:rgba(0,0,0,.66); --brand:var(--brand-d); --on-brand:#13110F; --brand-soft:#2B2925; }
   }
+  :root[data-theme="dark"] { --bg:#13110F; --card:#1E1C19; --fill:#2B2925; --ink:#F3EFE8; --sub:#A8A49E; --faint:#8E8A84; --line:#2F2C28; --line2:#423F3B;
+    --danger:#F17661; --danger-bg:#3D0705; --ok:#60B394; --ok-bg:#00251B; --warn:#C49932; --warn-bg:#2A1B01; --link:#62AACE; --focus:#8A9FD3;
+    --tag:#BB90B3; --tag-bg:#281726; --scrim:rgba(0,0,0,.66); --brand:var(--brand-d); --on-brand:#13110F; --brand-soft:#2B2925; }
+
   [hidden] { display:none !important; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html, body { margin:0; background:var(--bg); color:var(--ink); }
   body { font:17px/1.6 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif; -webkit-text-size-adjust:100%; }
-  main { max-width:560px; margin:0 auto; padding:calc(16px + env(safe-area-inset-top)) 16px calc(40px + env(safe-area-inset-bottom)); }
-  button { font:inherit; color:inherit; border:0; background:none; cursor:pointer; }
-  button:focus-visible, a:focus-visible { outline:3px solid var(--link); outline-offset:2px; }
+  button, input, select, textarea { font:inherit; color:inherit; }
+  button { border:0; background:none; cursor:pointer; padding:0; }
+  button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
   .num { font-variant-numeric:tabular-nums; }
+  .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+  /* 押した瞬間に返す（お手本帳 micro-motion） */
+  .press { transition:transform .1s ease, opacity .1s ease; }
+  .press:active { transform:scale(.97); opacity:.85; }
+  @media (prefers-reduced-motion: reduce) { .press, .press:active { transition:none; transform:none; } }
 
-  /* 上：日付・店名・使い方 */
-  header { display:flex; align-items:flex-end; gap:12px; margin:8px 0 16px; }
-  header .t { flex:1; min-width:0; }
-  .date { font-size:15px; color:var(--sub); margin:0; }
-  h1 { font-size:34px; line-height:1.15; font-weight:700; margin:2px 0 0; letter-spacing:0; overflow-wrap:anywhere; }
-  .help { width:44px; height:44px; border-radius:22px; display:grid; place-items:center; color:var(--link); flex:none; }
+  main { max-width:560px; margin:0 auto; padding:calc(12px + env(safe-area-inset-top)) 16px calc(var(--bar-h) + 40px + env(safe-area-inset-bottom)); }
+
+  /* ===== 上：店名・日付・読んだ時刻（押すと読み直す）・使い方・3つの回 ===== */
+  .top { display:grid; grid-template-columns:minmax(0, 1fr) auto; column-gap:8px; align-items:start; margin:4px 0 16px; }
+  .top .t { min-width:0; }
+  .top .slots { grid-column:1 / -1; margin:12px 0 0; }
+  .top .sum { margin:8px 0 0; }
+  h1 { font-size:28px; line-height:1.2; font-weight:700; margin:0; overflow-wrap:anywhere; }
+  .day { display:flex; flex-wrap:wrap; align-items:center; column-gap:12px; margin-top:4px; font-size:15px; color:var(--sub); }
+  .day .d { color:var(--ink); font-weight:600; }
+  .reload { display:inline-flex; align-items:center; gap:8px; min-height:44px; color:var(--sub); font-size:15px; }
+  .reload svg { color:var(--link); }
+  .reload[disabled] { cursor:default; }
+  .help { width:44px; height:44px; border-radius:22px; display:grid; place-items:center; color:var(--sub); flex:none; margin-right:-8px; }
+  .top .help { grid-column:2; grid-row:1; }
   .help:active { background:var(--fill); }
+  .stage { display:inline-block; font-size:12px; font-weight:600; color:var(--tag); background:var(--tag-bg); border-radius:6px; padding:0 8px; }
 
-  /* 要対応（一番上） */
-  .todo { display:flex; align-items:center; gap:10px; background:var(--card); border-radius:var(--r-card); padding:12px 16px; margin-bottom:16px; font-weight:600; }
-  .todo .mark { width:22px; height:22px; border-radius:11px; display:grid; place-items:center; color:#fff; font-size:14px; font-weight:800; flex:none; }
-  .todo.need .mark { background:var(--danger); }
-  .todo.done .mark { background:var(--ok); }
-  .todo .sub { font-weight:400; color:var(--sub); font-size:15px; }
-  .todo > span:nth-child(2) { flex:1; }
-  .todo button { flex:none; min-height:44px; color:var(--link); font-weight:600; font-size:15px; }
+  /* ===== 今日の3回（要対応＝一番上）。押すと切り替え。印は色＋形＋言葉 ===== */
+  .slots { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; }
+  .slots button { position:relative; min-height:64px; border-radius:var(--r-md); background:var(--card); box-shadow:inset 0 0 0 1px var(--line); padding:8px 12px; text-align:left; display:flex; flex-direction:column; justify-content:center; gap:2px; }
+  .slots button[aria-selected="true"] { box-shadow:inset 0 0 0 2px var(--ink); }
+  .slots .sl { font-size:16px; font-weight:700; line-height:1.3; }
+  .slots .ss { display:flex; align-items:center; gap:4px; font-size:13px; color:var(--sub); line-height:1.3; }
+  .slots .dot { width:8px; height:8px; border-radius:4px; flex:none; }
+  .slots .need .dot { background:var(--danger); }
+  .slots .need .ss { color:var(--danger); font-weight:600; }
+  .slots .done .ss { color:var(--ok); }
+  .slots .done .ck { color:var(--ok); flex:none; }
+  .slots .wait .dot { background:transparent; box-shadow:inset 0 0 0 1.5px var(--faint); }
+  .sum { display:flex; align-items:center; gap:8px; font-size:15px; }
+  .sum.need { color:var(--danger); font-weight:600; }
+  .sum.done { color:var(--ok); font-weight:600; }
 
-  /* 回の切り替え（iOS のセグメント） */
-  .seg { display:grid; grid-template-columns:repeat(3, 1fr); background:var(--fill); border-radius:9px; padding:2px; margin-bottom:16px; }
-  .seg button { min-height:40px; border-radius:7px; font-size:15px; font-weight:600; display:flex; align-items:center; justify-content:center; gap:6px; color:var(--ink); }
-  .seg button[aria-selected="true"] { background:var(--seg-on); box-shadow:0 1px 3px rgba(0,0,0,.12); }
-  .seg .st { width:16px; height:16px; border-radius:8px; display:inline-grid; place-items:center; font-size:10px; color:#fff; }
-  .seg .st.need { background:var(--danger); }
-  .seg .st.done { background:var(--ok); }
+  /* ===== 主役：これから出す投稿（X の形。名前 → 文 → 横にめくる画像） ===== */
+  .post { background:var(--card); border-radius:var(--r-lg); box-shadow:inset 0 0 0 1px var(--line); padding:16px 0 12px; }
+  .ph { display:flex; align-items:center; gap:12px; padding:0 16px; }
+  .av { width:40px; height:40px; border-radius:20px; background:var(--brand); color:var(--on-brand); display:grid; place-items:center; font-weight:700; font-size:17px; flex:none; }
+  .ph .who { flex:1; min-width:0; line-height:1.3; }
+  .ph .who b { display:block; font-size:16px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ph .who small { display:block; font-size:13px; color:var(--sub); }
+  .tag { flex:none; font-size:12px; font-weight:600; border-radius:6px; padding:2px 8px; background:var(--tag-bg); color:var(--tag); }
+  .tag.ok { background:var(--ok-bg); color:var(--ok); }
+  .ptext { padding:12px 16px 0 64px; }
+  textarea.text { display:block; width:100%; border:0; padding:0; margin:0; background:transparent; color:var(--ink); font-size:16px; line-height:1.6; resize:none; outline:none; overflow:hidden; border-radius:4px; }
+  textarea.text:focus { box-shadow:0 0 0 2px var(--card), 0 0 0 4px var(--focus); }
+  .edited { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:8px; font-size:13px; color:var(--tag); }
+  .edited button { min-height:44px; padding:0 4px; color:var(--link); font-weight:600; font-size:15px; }
+  /* 画像：1枚目（出勤の画像）＋足した写真＋「写真を足す」。全部同じ高さで横に並び、次の1枚が端から見切れる（お手本帳 composition 4） */
+  .media { margin-top:12px; }
+  .strip { display:flex; gap:8px; overflow-x:auto; scroll-snap-type:x mandatory; scroll-padding-left:64px; padding:0 16px 4px 64px; -webkit-overflow-scrolling:touch; scrollbar-width:none; }
+  .strip::-webkit-scrollbar { display:none; }
+  .slide { position:relative; flex:0 0 auto; height:min(80vw, 440px); aspect-ratio:4/5; border-radius:var(--r-md); overflow:hidden; background:var(--fill); scroll-snap-align:start; }
+  .slide img { display:block; width:100%; height:100%; object-fit:cover; -webkit-touch-callout:default; }
+  .slide .no { position:absolute; left:8px; top:8px; height:22px; padding:0 8px; border-radius:11px; background:rgba(19,17,15,.62); color:#FFFFFF; font-size:12px; font-weight:600; display:grid; place-items:center; }
+  .slide .del { position:absolute; right:0; top:0; width:48px; height:48px; display:grid; place-items:center; }
+  .slide .del span { width:28px; height:28px; border-radius:14px; background:rgba(19,17,15,.62); color:#FFFFFF; display:grid; place-items:center; }
+  .slide.add { aspect-ratio:auto; width:104px; background:transparent; box-shadow:inset 0 0 0 1.5px var(--line2); }
+  .slide.add button { width:100%; height:100%; display:grid; place-items:center; align-content:center; gap:8px; color:var(--ink); font-size:14px; font-weight:600; line-height:1.35; text-align:center; padding:0 8px; }
+  .slide.add button small { font-weight:400; font-size:12px; color:var(--sub); }
+  .slide.add .pl { width:40px; height:40px; border-radius:20px; background:var(--fill); display:grid; place-items:center; color:var(--ink); }
+  .slide.busy { display:grid; place-items:center; color:var(--sub); }
+  .skel { position:absolute; inset:0; display:grid; place-items:center; text-align:center; color:var(--sub); font-size:15px; padding:16px; }
+  .skel.over { background:var(--scrim); color:#FFFFFF; font-weight:600; }
+  .pmeta { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:8px 16px 0 64px; font-size:13px; color:var(--sub); }
+  .pmeta .over { color:var(--danger); font-weight:600; }
+  .pmeta .ev { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 
-  /* 下見：画像と文（X に出る形に近づける） */
-  .preview { background:var(--card); border-radius:var(--r-card); overflow:hidden; }
-  .shot { position:relative; aspect-ratio:4/5; background:var(--fill); }
-  .shot img { display:block; width:100%; height:100%; object-fit:cover; -webkit-touch-callout:default; }
-  .shot .skel { position:absolute; inset:0; display:grid; place-items:center; color:var(--sub); font-size:15px; }
-  .shot .skel.over { background:var(--scrim); color:#FFFFFF; font-weight:600; }
-  .plist.wait, .hours.wait .hrow { opacity:.45; pointer-events:none; transition:opacity .15s; }
-  .body { padding:16px; }
-  .text { white-space:pre-wrap; overflow-wrap:anywhere; margin:0; font-size:16px; line-height:1.6; }
-  .meta { display:flex; justify-content:space-between; align-items:center; margin-top:12px; font-size:13px; color:var(--sub); }
-  .meta .over { color:var(--danger); font-weight:600; }
+  /* ===== 下に固定：コピー・保存・X に投稿（いつも親指の届く所） ===== */
+  .bar { position:fixed; left:0; right:0; bottom:0; z-index:20; background:var(--bg); border-top:1px solid var(--line); padding:8px 16px calc(12px + env(safe-area-inset-bottom)); }
+  .bar .in { max-width:528px; margin:0 auto; }
+  .posted { display:flex; align-items:center; justify-content:center; gap:8px; font-size:14px; color:var(--sub); min-height:28px; margin-bottom:8px; }
+  .posted:empty { display:none; }
+  .posted.done { color:var(--ok); font-weight:600; }
+  .posted button { color:var(--link); font-weight:600; min-height:44px; margin:-8px 0; padding:0 8px; }
+  .why { font-size:14px; color:var(--danger); text-align:center; margin:0 0 8px; font-weight:600; }
+  .acts { display:flex; gap:8px; }
+  .acts .sec { flex:none; width:64px; min-height:52px; border-radius:var(--r-md); background:var(--card); box-shadow:inset 0 0 0 1px var(--line2); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; font-size:12px; font-weight:600; color:var(--ink); }
+  .acts .sec svg { color:var(--sub); }
+  .primary { flex:1; min-width:0; min-height:52px; border-radius:var(--r-md); background:var(--brand); color:var(--on-brand); font-weight:700; font-size:17px; display:flex; align-items:center; justify-content:center; gap:8px; }
+  .primary span { white-space:nowrap; }
+  .primary .cnt { font-weight:600; font-size:14px; opacity:.85; }
+  .primary[disabled] { opacity:.35; cursor:default; }
+  .primary.again { background:var(--card); color:var(--ink); box-shadow:inset 0 0 0 1px var(--line2); }
 
-  /* 載せる人（押すとこの回だけ外せる） */
-  .people { margin-top:8px; }
-  /* 読み込み中のくるくる（iOS の形） */
-  .boot { min-height:70vh; display:grid; place-items:center; align-content:center; gap:12px; color:var(--sub); font-size:15px; text-align:center; padding:0 16px; }
-  .boot[hidden] { display:none; }
+  /* ===== 下の段（灰色に下げる）：今日のこと・載せる人・お店の設定。iOS の設定の一覧の形 ===== */
+  .sec-h { display:flex; align-items:flex-end; justify-content:space-between; gap:8px; margin:32px 4px 8px; }
+  .sec-h h2 { font-size:17px; font-weight:700; margin:0; }
+  .sec-h button { min-height:44px; margin:-12px 0 -12px; padding:0 4px; color:var(--link); font-weight:600; font-size:15px; display:inline-flex; align-items:center; gap:4px; }
+  .group { background:var(--card); border-radius:var(--r-md); box-shadow:inset 0 0 0 1px var(--line); overflow:hidden; }
+  .foot { font-size:13px; color:var(--sub); margin:8px 16px 0; line-height:1.5; }
+  .foot .saving { color:var(--link); }
+  .foot.err { color:var(--danger); }
+  /* 今日のこと：営業時間・イベント */
+  .hrow { display:flex; align-items:center; gap:4px; min-height:56px; padding:4px 8px 4px 16px; }
+  .hrow + .hrow, .hrow + .hnote + .hrow { border-top:1px solid var(--line); }
+  .hrow .hl { flex:1; font-size:17px; }
+  .hrow select { flex:none; min-height:44px; font-size:17px; font-variant-numeric:tabular-nums; border:0; background:var(--fill); border-radius:var(--r-sm); color:var(--ink); padding:0 12px; -webkit-appearance:none; appearance:none; text-align:center; }
+  .hrow .tl { color:var(--sub); padding:0 2px; }
+  .hrow.ev .hl { flex:none; padding-right:8px; }
+  .hrow.ev input { flex:1; min-width:0; min-height:44px; font-size:17px; border:0; background:transparent; color:var(--ink); text-align:right; padding:0 8px; outline:none; }
+  .hrow.ev input::placeholder { color:var(--faint); }
+  .hnote { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--sub); padding:0 8px 12px 16px; margin-top:-8px; line-height:1.5; }
+  .hnote span { flex:1; }
+  .hnote.warn { margin:0; padding:12px 8px 12px 16px; background:var(--warn-bg); color:var(--warn); font-weight:600; }
+  .hnote.warn span::before { content:'▲ '; }
+  .hnote button { flex:none; min-height:44px; margin:-12px 0; padding:0 8px; color:var(--link); font-weight:600; font-size:15px; }
+  .hours.wait .hrow, .plist.wait { opacity:.45; pointer-events:none; transition:opacity .15s; }
+
+  /* 載せる人：写真・名前・時間・X の ID（押すとその場で直せる）・右端の ×（消す。確かめてから）。左にスワイプでも消せる */
+  .plist { list-style:none; margin:0; padding:0; }
+  .plist li { display:flex; align-items:center; position:relative; }
+  .plist li + li::before { content:""; position:absolute; top:0; left:16px; right:0; border-top:1px solid var(--line); z-index:2; }
+  .plist li.sw > .front { padding-left:16px; gap:0; }
+  .plist .rm { flex:none; width:48px; align-self:stretch; display:grid; place-items:center; color:var(--faint); }
+  .plist .rm:disabled { visibility:hidden; }
+  .plist .phb { flex:none; position:relative; padding:12px 0; }
+  /* 人を足す（一覧の一番下の行。確かめずにすぐ足す） */
+  .plist .addp { width:100%; min-height:52px; display:flex; align-items:center; gap:12px; padding:0 16px; color:var(--link); font-weight:600; font-size:17px; text-align:left; }
+  .plist .addp .pl { width:28px; height:28px; border-radius:14px; background:var(--ok); color:#FFFFFF; display:grid; place-items:center; flex:none; }
+  .plist .addrow { display:block; padding:12px 16px; }
+  .plist .addrow .ar1 { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
+  .plist .addrow .inl { flex:1 1 160px; width:auto; }
+  .plist .addrow .ar2 { display:flex; justify-content:flex-end; gap:8px; margin-top:8px; }
+  .plist .addrow .ar2 button { min-height:44px; padding:0 16px; border-radius:var(--r-sm); font-weight:600; font-size:15px; color:var(--link); }
+  .plist .addrow .ar2 .go { background:var(--ink); color:var(--bg); }
+  .plist .addrow .ar2 .go:disabled { opacity:.35; }
+  /* 今日は消した人（戻せる） */
+  .gone-h { font-size:13px; color:var(--sub); margin:16px 16px 8px; }
+  .gone { list-style:none; margin:0; padding:0; }
+  .gone li { display:flex; align-items:center; min-height:48px; padding:0 8px 0 16px; border-top:1px solid var(--line); color:var(--sub); font-size:15px; }
+  .gone li:first-child { border-top:0; }
+  .gone li span { flex:1; min-width:0; }
+  .gone li button { min-height:44px; padding:0 8px; color:var(--link); font-weight:600; font-size:15px; }
+  .ini { width:40px; height:53px; border-radius:var(--r-sm); background:var(--fill); color:var(--sub); display:grid; place-items:center; font-weight:700; overflow:hidden; flex:none; }
+  .ini img { width:100%; height:100%; object-fit:cover; display:block; }
+  .plist .phb .plus { position:absolute; right:-6px; bottom:4px; width:22px; height:22px; border-radius:11px; background:var(--ink); color:var(--bg); display:grid; place-items:center; box-shadow:0 0 0 2px var(--card); }
+  .plist .pb { flex:1; min-width:0; padding:8px 12px; display:flex; flex-direction:column; }
+  .plist .l1 { display:flex; flex-wrap:wrap; align-items:center; column-gap:12px; }
+  .plist .nmb { font-size:17px; font-weight:600; min-height:40px; text-align:left; overflow-wrap:anywhere; max-width:100%; }
+  .plist .tms { display:inline-flex; align-items:center; gap:2px; color:var(--sub); font-size:15px; }
+  .plist .tsel { -webkit-appearance:none; appearance:none; border:0; border-radius:7px; background:var(--fill); color:var(--ink); font-size:16px; font-variant-numeric:tabular-nums; min-height:34px; padding:0 8px; cursor:pointer; }
+  .plist .xb { display:inline-flex; align-items:center; gap:8px; font-size:15px; color:var(--link); min-height:34px; text-align:left; overflow-wrap:anywhere; }
+  .plist .xb .pen { flex:none; opacity:.8; }
+  .plist .xb.none { color:var(--warn); font-weight:600; }
+  .plist .inl { width:100%; min-height:38px; border:0; border-radius:var(--r-sm); background:var(--fill); color:var(--ink); font-size:17px; padding:0 12px; outline:none; box-shadow:inset 0 0 0 2px var(--focus); margin:1px 0; }
+  .plist .pb button:disabled, .plist .phb:disabled { cursor:default; color:inherit; }
+  .plist .xb:disabled { color:var(--sub); font-weight:400; }
+  .plist .empty { padding:16px; font-size:15px; color:var(--sub); }
+
+  /* お店の設定（文の言葉・背景）：毎日は触らない */
+  .field { display:block; padding:12px 16px 8px; border-top:1px solid var(--line); }
+  .field:first-child { border-top:0; }
+  .field span { display:block; font-size:13px; color:var(--sub); }
+  .field input, .field select { width:100%; min-height:36px; border:0; padding:0; margin:0; background:transparent; color:var(--ink); font-size:17px; outline:none; -webkit-appearance:none; appearance:none; }
+  .field input::placeholder { color:var(--faint); }
+  .field select { background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%238E8A84' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 2px center; padding-right:20px; }
+  .field:focus-within { box-shadow:inset 3px 0 0 var(--focus); }
+  .bgrow { display:flex; align-items:center; gap:16px; padding:12px 16px; }
+  .bgthumb { width:56px; height:70px; flex:none; border-radius:var(--r-sm); background:var(--brand-soft) center/cover no-repeat; display:grid; place-items:center; font-size:12px; color:var(--sub); box-shadow:inset 0 0 0 1px var(--line); }
+  .bgbtns { display:flex; flex-direction:column; align-items:flex-start; }
+  .bgbtns button { min-height:44px; color:var(--link); font-size:17px; font-weight:600; }
+  .bgbtns button.quiet { color:var(--sub); font-weight:400; font-size:15px; }
+
+  /* 読み込み・失敗・ホーム画面の案内 */
+  .boot { min-height:80vh; display:grid; place-items:center; align-content:center; gap:12px; color:var(--sub); font-size:15px; text-align:center; padding:0 16px; }
   .boot .spin { width:28px; height:28px; border-width:3px; }
-  .newpage { display:block; text-align:center; font-size:13px; margin:0 0 12px; color:var(--link); }
   .spin { display:inline-block; width:16px; height:16px; border-radius:50%; border:2px solid currentColor; border-right-color:transparent; animation:spin .8s linear infinite; vertical-align:-3px; flex:none; }
   .skel .spin { width:28px; height:28px; border-width:3px; margin-bottom:8px; }
   @keyframes spin { to { transform:rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .spin { animation-duration:2.4s; } }
-  .people h2 { font-size:13px; font-weight:400; color:var(--sub); margin:0 0 8px; }
-  .people .hd { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-  .people .hd h2 { margin:0; }
-  .people .hd button { min-height:44px; padding:0 4px; color:var(--link); font-weight:600; font-size:15px; display:inline-flex; align-items:center; gap:4px; }
-  /* 今日の出勤を直す */
-  .fx-note { font-size:13px; color:var(--sub); margin:-8px 4px 12px; line-height:1.5; text-align:center; }
-  .fx-list li { display:flex; align-items:center; gap:8px; border-top:1px solid var(--line); }
-  .fx-list li:first-child { border-top:0; }
-  .fx-list li > button { flex:1; min-height:56px; padding:8px 16px; text-align:left; border:0 !important; }
-  .fx-list .tm { display:block; font-size:13px; color:var(--sub); }
-  .fx-list .tg { font-size:12px; font-weight:600; color:var(--link); margin-left:6px; }
-  .fx-list li.gone > button { color:var(--sub); text-decoration:line-through; }
-  .fx-list .back { flex:none; min-height:44px; padding:0 16px; color:var(--link); font-weight:600; font-size:15px; }
-  .fx-add { width:100%; margin-top:12px; }
-  .hours { margin:0 0 24px; }
-  .hours .hrow { display:flex; align-items:center; gap:4px; background:var(--card); border-radius:var(--r-card); min-height:56px; padding:4px 8px 4px 16px; }
-  .hours .hl { flex:1; font-size:17px; }
-  .hours select { flex:none; min-height:44px; font-size:17px; font-variant-numeric:tabular-nums; border:0; background:transparent; color:var(--link); padding:0 4px; }
-  .hours .hnote { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--sub); margin:6px 16px 0; line-height:1.5; }
-  .hours .hnote span { flex:1; }
-  .hours .hnote.warn span::before { content:'▲ '; color:var(--warn); }
-  .hours .hnote.warn { color:var(--ink); }
-  .hours .hnote button { flex:none; min-height:44px; padding:0 4px; color:var(--link); font-weight:600; font-size:15px; }
-  .hours .hrow.ev { margin-top:12px; }
-  .hours .hrow.ev .hl { flex:none; padding-right:8px; }
-  .hours .hrow.ev input { flex:1; min-width:0; min-height:44px; font-size:17px; border:0; background:transparent; color:var(--link); text-align:right; padding:0 8px; }
-  .hours .hrow.ev input::placeholder { color:var(--sub); }
-  .fx-form .row2 { display:grid; grid-template-columns:1fr 1fr; }
-  .fx-form .row2 .field + .field { border-top:0; border-left:1px solid var(--line); }
-  .fx-btns { display:grid; gap:8px; margin-top:12px; }
-  .fx-btns .primary { min-height:50px; }
-  .fx-btns .danger, .fx-btns .plain { min-height:50px; font-size:17px; text-align:center; width:100%; }
-  .fx-btns .danger { color:var(--danger); }
-  .fx-btns .plain { color:var(--link); border-bottom:1px solid var(--line); }
+  .err { background:var(--danger-bg); color:var(--ink); border-radius:var(--r-md); padding:16px 16px; margin-bottom:16px; font-size:15px; line-height:1.5; }
+  .err b { color:var(--danger); }
+  .hometip { background:var(--card); box-shadow:inset 0 0 0 1px var(--line); border-radius:var(--r-md); padding:16px 16px 8px; margin-bottom:16px; font-size:15px; line-height:1.55; }
+  .hometip b { display:block; font-size:16px; margin-bottom:4px; }
+  .hometip ol { margin:0; padding-left:1.4em; color:var(--sub); }
+  .hometip button { min-height:44px; color:var(--link); font-weight:600; font-size:15px; }
+  .newpage { display:block; text-align:center; font-size:13px; margin:0 0 12px; color:var(--link); }
 
-  .chips { display:flex; flex-wrap:wrap; gap:8px; }
-  .chip { min-height:36px; padding:4px 12px; border-radius:18px; background:var(--fill); font-size:15px; display:inline-flex; align-items:center; gap:6px; position:relative; }
-  .chip::after { content:""; position:absolute; inset:-4px 0; } /* 押せる範囲を 44 に広げる */
-  .lack { margin:12px 0 0; font-size:13px; line-height:1.5; color:var(--sub); }
-  .lack b { color:var(--ink); font-weight:600; }
-  .chip .no { width:8px; height:8px; border-radius:4px; background:var(--warn); flex:none; }
-  .chip.off { text-decoration:line-through; color:var(--sub); background:transparent; box-shadow:inset 0 0 0 1px var(--line); }
+  /* 知らせ（下の帯の上に出て、数秒で消える） */
+  .toast { position:fixed; left:16px; right:16px; bottom:calc(var(--bar-h) + 24px + env(safe-area-inset-bottom)); max-width:528px; margin:0 auto; background:var(--ink); color:var(--bg);
+    border-radius:var(--r-md); padding:12px 16px; font-size:15px; line-height:1.5; transform:translateY(12px); opacity:0; visibility:hidden; transition:transform .2s ease, opacity .2s ease, visibility .2s; z-index:30; }
+  .toast.show { transform:none; opacity:1; visibility:visible; }
 
-  /* 押す所 */
-  .actions { display:grid; gap:12px; }
-  .row3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; }
-  .row3 .secondary { font-size:14px; gap:4px; padding:0 4px; }
-  .preview { margin-top:16px; }
-  .hours { margin-top:24px !important; }
-  .primary { min-height:52px; border-radius:var(--r-card); background:var(--x-bg); color:var(--x-ink); font-weight:700; font-size:17px; display:flex; align-items:center; justify-content:center; gap:10px; }
-  .primary:active { opacity:.75; }
-  .primary[disabled] { opacity:.35; cursor:default; }
-  .row2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
-  .secondary { min-height:44px; border-radius:var(--r-ctl); background:var(--card); color:var(--link); font-weight:600; font-size:15px; display:flex; align-items:center; justify-content:center; gap:6px; }
-  .secondary:active { background:var(--fill); }
-  .posted { display:flex; align-items:center; gap:8px; justify-content:center; font-size:15px; color:var(--sub); min-height:44px; }
-  .posted .ok { width:18px; height:18px; border-radius:9px; background:var(--ok); color:#fff; display:inline-grid; place-items:center; font-size:11px; font-weight:800; }
-  .posted button { color:var(--link); min-height:44px; padding:0 8px; }
-  .why { font-size:15px; color:var(--sub); text-align:center; margin:0; }
-
-  /* 文の言葉（iOS の設定の一覧の形。書き終わると自動で保存） */
-  .words { margin-top:32px; }
-  .words h2 { font-size:13px; font-weight:400; color:var(--sub); margin:0 0 8px 16px; }
-  .group { background:var(--card); border-radius:var(--r-card); overflow:hidden; }
-  .field { display:block; padding:10px 16px 8px; border-top:1px solid var(--line); }
-  .field:first-child { border-top:0; }
-  .field span { display:block; font-size:13px; color:var(--sub); }
-  .field input, .field select { width:100%; min-height:36px; border:0; padding:0; margin:0; background:transparent; color:var(--ink); font:inherit; font-size:17px; outline:none; -webkit-appearance:none; appearance:none; }
-  .field input::placeholder { color:var(--sub); opacity:.6; }
-  .field select { background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%238E8E93' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 2px center; padding-right:20px; }
-  .field:focus-within { box-shadow:inset 3px 0 0 var(--link); }
-  .words .foot { font-size:13px; color:var(--sub); margin:8px 16px 0; line-height:1.5; }
-  .words .foot .saving { color:var(--link); }
-  .bgrow { display:flex; align-items:center; gap:14px; padding:12px 16px; }
-  .bgthumb { width:64px; height:80px; flex:none; border-radius:8px; background:var(--fill) center/cover no-repeat; display:grid; place-items:center; font-size:13px; color:var(--sub); }
-  .bgbtns { display:flex; flex-direction:column; align-items:flex-start; gap:2px; }
-  .bgbtns button { min-height:44px; color:var(--link); font-size:17px; font-weight:600; }
-  .bgbtns button.quiet { color:var(--sub); font-weight:400; font-size:15px; }
-  /* 足りない人（写真・X の ID が無い人。押すと、その人の画面） */
-  .addph { margin-top:16px; }
-  .addph h3 { font-size:13px; font-weight:400; color:var(--sub); margin:0 0 8px 16px; }
-  .addph ul { list-style:none; margin:0; padding:0; }
-  .addph li button { width:100%; display:flex; align-items:center; gap:12px; min-height:60px; padding:8px 12px 8px 16px; border-top:1px solid var(--line); text-align:left; }
-  .addph li:first-child button { border-top:0; }
-  .addph li button:active { background:var(--fill); }
-  .ini { width:36px; height:45px; border-radius:8px; background:var(--fill); color:var(--sub); display:grid; place-items:center; font-weight:700; flex:none; overflow:hidden; }
-  .ini img { width:100%; height:100%; object-fit:cover; display:block; }
-  .addph .nm { flex:1; min-width:0; font-size:17px; overflow-wrap:anywhere; }
-  .addph .nm small { display:block; font-size:13px; color:var(--sub); }
-  .addph .chev { color:var(--sub); flex:none; }
-  .addph .foot { font-size:13px; color:var(--sub); margin:8px 16px 0; line-height:1.5; }
-  /* 文（そのまま直せる） */
-  textarea.text { display:block; width:100%; border:0; padding:0; background:transparent; color:var(--ink); font:inherit; font-size:16px; line-height:1.6; resize:none; outline:none; overflow:hidden; }
-  .edited { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:8px; font-size:13px; color:var(--sub); }
-  .edited button { min-height:44px; padding:0 4px; color:var(--link); font-weight:600; font-size:15px; }
-  /* その人の画面（下から出る） */
-  .ps-head { display:flex; align-items:center; gap:16px; margin:0 0 16px; }
-  .ps-head .ini { width:72px; height:90px; border-radius:12px; font-size:28px; }
-  .ps-head .who { flex:1; min-width:0; }
-  .ps-head .who b { display:block; font-size:20px; overflow-wrap:anywhere; }
-  .ps-head .who small { display:block; font-size:13px; color:var(--sub); margin-top:2px; }
-  .sheet .foot { font-size:13px; color:var(--sub); margin:8px 16px 0; line-height:1.5; min-height:20px; }
-  .sheet .foot.err { color:var(--danger); }
-  /* 載せる人（iOS の選ぶ一覧：左の丸で載せる／外す・写真・名前・時間・X の ID は押すとその場で直す） */
-  .plist { list-style:none; margin:0; padding:0; }
-  .plist li { display:flex; align-items:center; position:relative; }
-  .plist li + li::before { content:""; position:absolute; top:0; left:50px; right:0; border-top:1px solid var(--line); } /* iOS の区切り線（左を空ける） */
-  .plist .pick { flex:1; min-width:0; display:flex; align-items:center; gap:12px; min-height:60px; padding:8px 0 8px 14px; text-align:left; }
-  .plist .pick:active { background:var(--fill); }
-  .plist .ck { width:24px; height:24px; border-radius:12px; box-shadow:inset 0 0 0 2px var(--line); display:grid; place-items:center; flex:none; color:#fff; }
-  .plist li.on .ck { background:var(--link); box-shadow:none; }
-  .plist li.off .ini, .plist li.off .nm { opacity:.4; }
-  .plist .nm { flex:1; min-width:0; font-size:17px; overflow-wrap:anywhere; line-height:1.35; }
-  .plist .nm small { display:block; font-size:13px; color:var(--sub); }
-  .plist .nm small.w { color:var(--warn); }
-  .plist .info { width:48px; height:48px; display:grid; place-items:center; color:var(--link); flex:none; }
-  .plist .empty { padding:14px 16px; font-size:15px; color:var(--sub); }
-  /* 1行＝丸（載せる）・写真・名前と時間・X の ID。どれも押すとその場で直せる（2026-12-04 オーナー「全部トップの画面から編集できるように」） */
-  .plist .ckb { flex:none; width:50px; align-self:stretch; display:grid; place-items:center; padding-left:6px; }
-  .plist .phb { flex:none; position:relative; padding:10px 0; }
-  .plist .phb .plus { position:absolute; right:-5px; bottom:5px; width:20px; height:20px; border-radius:10px; background:var(--link); color:#fff; display:grid; place-items:center; box-shadow:0 0 0 2px var(--card); }
-  .plist .pb { flex:1; min-width:0; padding:6px 12px; display:flex; flex-direction:column; }
-  .plist .l1 { display:flex; flex-wrap:wrap; align-items:center; column-gap:10px; }
-  .plist .nmb { font-size:17px; font-weight:600; min-height:40px; padding:0; text-align:left; overflow-wrap:anywhere; max-width:100%; }
-  .plist .tms { display:inline-flex; align-items:center; gap:2px; color:var(--sub); font-size:15px; }
-  .plist .tsel { -webkit-appearance:none; appearance:none; border:0; border-radius:7px; background:var(--fill); color:var(--ink); font:inherit; font-size:16px; font-variant-numeric:tabular-nums; min-height:34px; padding:0 9px; cursor:pointer; }
-  .plist .xb { font-size:15px; color:var(--link); min-height:34px; padding:0; text-align:left; overflow-wrap:anywhere; }
-  .plist .xb { display:inline-flex; align-items:center; gap:6px; }
-  .plist .xb .pen { flex:none; opacity:.85; }
-  .plist .xb.none { color:var(--warn); font-weight:600; }
-  .plist .inl { width:100%; min-height:38px; border:0; border-radius:8px; background:var(--fill); color:var(--ink); font:inherit; font-size:17px; padding:0 10px; outline:none; box-shadow:inset 0 0 0 2px var(--link); margin:1px 0; }
-  .plist .pb button:disabled, .plist .phb:disabled { cursor:default; color:inherit; }
-  .plist .xb:disabled { color:var(--sub); font-weight:400; }
-  .plist li.off .phb, .plist li.off .pb { opacity:.4; }
-  .people .foot { font-size:13px; color:var(--sub); margin:8px 16px 0; line-height:1.5; }
-  /* iOS のシート：つまみ・上の帯（左＝やめる・真ん中＝題・右＝完了/保存）・下へ引くと閉じる */
-  .sheet { max-height:92vh; max-height:92dvh; overflow-y:auto; overscroll-behavior:contain; padding-top:0 !important; }
+  /* ===== iOS のシート（下から出る・下へ引くと閉じる） ===== */
+  .sheet-wrap { position:fixed; inset:0; background:var(--scrim); display:none; align-items:flex-end; z-index:40; }
+  .sheet-wrap.show { display:flex; }
+  .sheet { width:100%; max-width:560px; margin:0 auto; background:var(--bg); border-radius:var(--r-lg) var(--r-lg) 0 0; padding:0 16px calc(24px + env(safe-area-inset-bottom)); max-height:92vh; max-height:92dvh; overflow-y:auto; overscroll-behavior:contain; }
   .sheet-wrap.show .sheet { animation:sheetIn .28s cubic-bezier(.2,.8,.2,1); }
   @keyframes sheetIn { from { transform:translateY(100%); } }
-  .grab { width:36px; height:5px; border-radius:3px; background:var(--line); margin:6px auto 0; }
+  .grab { width:36px; height:5px; border-radius:3px; background:var(--line2); margin:8px auto 0; }
   .sh-top { position:sticky; top:0; z-index:3; background:var(--bg); margin:0 -16px 8px; padding:0 8px; touch-action:none; }
   .sh-bar { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; min-height:50px; }
-  .sh-bar h2 { margin:0 !important; font-size:17px; font-weight:600; text-align:center; }
+  .sh-bar h2 { margin:0; font-size:17px; font-weight:600; text-align:center; }
   .sh-bar .l { justify-self:start; } .sh-bar .r { justify-self:end; }
   .sh-bar button { min-height:44px; padding:0 8px; color:var(--link); font-size:17px; }
   .sh-bar button.strong { font-weight:600; }
   .sh-bar button[disabled] { color:var(--sub); }
-  /* 左にスワイプで出るボタン（iOS のメールと同じ。消す・外すは赤で一番右） */
+  .sheet .close { display:none; }
+  .sheet ul.menu { list-style:none; margin:0; padding:0; background:var(--card); border-radius:var(--r-md); box-shadow:inset 0 0 0 1px var(--line); overflow:hidden; }
+  .sheet ul.menu li button { width:100%; text-align:left; min-height:56px; padding:12px 16px; border-top:1px solid var(--line); display:block; }
+  .sheet ul.menu li:first-child button { border-top:0; }
+  .sheet ul.menu li small { display:block; color:var(--sub); font-size:13px; }
+  @media (prefers-reduced-motion: reduce) { .sheet-wrap.show .sheet { animation:none; } .toast { transition:none; } }
+  /* 左にスワイプで出るボタン（iOS のメールと同じ。消すは赤で一番右） */
   .sw { position:relative; overflow:hidden; }
-  .sw .acts { position:absolute; top:0; right:0; bottom:0; display:flex; }
-  .sw .acts button { width:84px; color:#fff; font-weight:600; font-size:15px; }
-  .sw .acts .edit { background:#8E8E93; }
-  .sw .acts .del { background:var(--danger); }
+  .sw .acts2 { position:absolute; top:0; right:0; bottom:0; display:flex; }
+  .sw .acts2 button { width:84px; color:#fff; font-weight:600; font-size:15px; }
+  .sw .acts2 .del { background:var(--danger); }
   .sw .front { position:relative; z-index:1; background:var(--card); width:100%; display:flex !important; align-items:center; gap:8px; touch-action:pan-y; transition:transform .22s ease; }
-  .sw .front .chev { margin-left:auto; color:var(--sub); flex:none; }
-  @media (prefers-reduced-motion: reduce) { .sheet-wrap.show .sheet { animation:none; } .sw .front { transition:none; } }
-  /* その人の写真（何枚でも。毎日この中から1枚） */
+  @media (prefers-reduced-motion: reduce) { .sw .front { transition:none; } }
+  /* 消す前の確かめ（iOS の確認の窓。真ん中に出る） */
+  .alert-wrap { position:fixed; inset:0; z-index:70; background:var(--scrim); display:grid; place-items:center; padding:16px; }
+  .alert { width:100%; max-width:300px; background:var(--card); border-radius:var(--r-md); text-align:center; overflow:hidden; }
+  .alert-wrap:not([hidden]) .alert { animation:alIn .18s ease-out; }
+  @keyframes alIn { from { transform:scale(1.08); opacity:0; } }
+  @media (prefers-reduced-motion: reduce) { .alert-wrap:not([hidden]) .alert { animation:none; } }
+  .alert b { display:block; font-size:17px; padding:20px 16px 4px; overflow-wrap:anywhere; }
+  .alert p { margin:0; padding:0 16px 20px; font-size:14px; color:var(--sub); line-height:1.5; }
+  .al-btns { display:grid; grid-template-columns:1fr 1fr; border-top:1px solid var(--line); }
+  .al-btns button { min-height:48px; font-size:17px; color:var(--link); }
+  .al-btns button + button { border-left:1px solid var(--line); }
+  .al-btns .danger { color:var(--danger); font-weight:700; }
+  /* その人の写真（シート） */
+  .ps-head { display:flex; align-items:center; gap:16px; margin:0 0 16px; }
+  .ps-head .ini { width:72px; height:96px; border-radius:var(--r-md); font-size:28px; }
+  .ps-head .who { flex:1; min-width:0; }
+  .ps-head .who b { display:block; font-size:20px; overflow-wrap:anywhere; }
+  .ps-head .who small { display:block; font-size:13px; color:var(--sub); margin-top:2px; }
   .ps-h { font-size:13px; font-weight:400; color:var(--sub); margin:20px 0 8px 4px; }
   .gal { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; }
-  .tile { position:relative; aspect-ratio:3/4; border-radius:10px; overflow:hidden; background:var(--fill); }
-  .tile .img { display:block; width:100%; height:100%; padding:0; }
+  .tile { position:relative; aspect-ratio:3/4; border-radius:var(--r-sm); overflow:hidden; background:var(--fill); }
+  .tile .img { display:block; width:100%; height:100%; }
   .tile img { width:100%; height:100%; object-fit:cover; display:block; }
-  .tile.off img { opacity:.3; }
-  .tile .x { position:absolute; top:4px; right:4px; width:30px; height:30px; border-radius:15px; background:rgba(0,0,0,.6); color:#fff; display:grid; place-items:center; }
-  .tile .x::after { content:""; position:absolute; inset:-7px; }
-  .tile .tag { position:absolute; left:6px; bottom:6px; font-size:12px; font-weight:600; padding:1px 6px; border-radius:6px; background:var(--link); color:#fff; pointer-events:none; }
-  .tile .back { position:absolute; inset:auto 6px 6px 6px; min-height:32px; border-radius:8px; background:var(--card); color:var(--link); font-size:13px; font-weight:600; }
-  .tile.add { display:grid; place-items:center; align-content:center; gap:4px; color:var(--link); font-weight:600; font-size:14px; background:transparent; box-shadow:inset 0 0 0 2px var(--line); }
+  .tile .x, .tile .edit { position:absolute; width:30px; height:30px; border-radius:15px; background:rgba(19,17,15,.62); color:#fff; display:grid; place-items:center; }
+  .tile .edit { right:4px; bottom:4px; }
+  .tile .x::after, .tile .edit::after { content:""; position:absolute; inset:-7px; }
+  .tile .tag2 { position:absolute; left:6px; bottom:6px; font-size:12px; font-weight:600; padding:1px 8px; border-radius:6px; background:var(--ink); color:var(--bg); pointer-events:none; }
+  .tile.add { display:grid; place-items:center; align-content:center; gap:4px; color:var(--link); font-weight:600; font-size:14px; background:transparent; box-shadow:inset 0 0 0 1.5px var(--line2); }
   .tile.busy::before { content:""; position:absolute; inset:0; background:rgba(0,0,0,.35); z-index:1; }
   .tile .wait { position:absolute; inset:0; display:grid; place-items:center; color:#fff; z-index:2; }
-  .tile .edit { position:absolute; right:4px; bottom:4px; width:30px; height:30px; border-radius:15px; background:rgba(0,0,0,.6); color:#fff; display:grid; place-items:center; }
-  .tile .edit::after { content:""; position:absolute; inset:-7px; }
-  .tile.on { box-shadow:0 0 0 3px var(--link); }
+  .tile.on { box-shadow:0 0 0 3px var(--brand); }
   .ps-note { font-size:13px; color:var(--sub); margin:8px 4px 0; line-height:1.5; }
-  .ps-note a, .ps-note button { color:var(--link); font-weight:600; font-size:13px; padding:0; min-height:0; }
+  .ps-note a, .ps-note button { color:var(--link); font-weight:600; font-size:13px; }
   .gal-empty { grid-column:1 / -1; font-size:13px; color:var(--sub); padding:8px 4px; display:flex; gap:8px; align-items:center; }
   /* 写真の位置と大きさ（全画面） */
   .crop { position:fixed; inset:0; background:#000; color:#fff; z-index:60; display:flex; flex-direction:column; padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
-  .crop[hidden] { display:none; }
   .crop-bar { display:flex; align-items:center; justify-content:space-between; padding:0 8px; min-height:52px; }
   .crop-bar b { font-size:17px; }
-  .crop-bar button { min-height:44px; min-width:64px; padding:0 8px; color:#0A84FF; font-size:17px; }
+  .crop-bar button { min-height:44px; min-width:64px; padding:0 8px; color:#8A9FD3; font-size:17px; }
   .crop-bar .ok { font-weight:700; }
   .crop-stage { flex:1; min-height:0; display:grid; place-items:center; padding:8px 16px; }
   .crop-stage canvas { max-width:100%; max-height:100%; aspect-ratio:3/4; border-radius:14px; touch-action:none; box-shadow:0 0 0 1px rgba(255,255,255,.35); cursor:grab; }
   .crop-hint { text-align:center; font-size:13px; color:rgba(235,235,245,.7); margin:4px 16px 8px; }
   .crop-zoom { display:flex; align-items:center; gap:12px; padding:0 24px 16px; font-size:15px; }
-  .crop-zoom input { flex:1; accent-color:#0A84FF; min-height:44px; }
-
-  /* 下に浮かぶ「X に投稿」：上のボタンが見えない時だけ（直した後もスクロールで戻らずに出せる） */
-  .float { position:fixed; left:16px; right:16px; bottom:calc(12px + env(safe-area-inset-bottom)); max-width:528px; margin:0 auto; z-index:20; box-shadow:0 6px 20px rgba(0,0,0,.28); }
-  body.hasfloat .toast { bottom:calc(80px + env(safe-area-inset-bottom)); }
-  main { padding-bottom:calc(96px + env(safe-area-inset-bottom)); }
-  footer { margin-top:28px; display:flex; justify-content:space-between; align-items:center; font-size:13px; color:var(--sub); }
-  footer button { color:var(--link); min-height:44px; padding:0 4px; font-size:15px; }
-  .stage { display:inline-block; font-size:12px; color:var(--sub); border:1px solid var(--line); border-radius:6px; padding:0 6px; margin-left:6px; vertical-align:middle; }
-
-  /* 知らせ（下から） */
-  .toast { position:fixed; left:16px; right:16px; bottom:calc(16px + env(safe-area-inset-bottom)); max-width:528px; margin:0 auto; background:var(--x-bg); color:var(--x-ink);
-    border-radius:var(--r-card); padding:14px 16px; font-size:15px; line-height:1.5; transform:translateY(calc(100% + 32px + env(safe-area-inset-bottom))); opacity:0; visibility:hidden; transition:transform .25s ease, opacity .25s ease, visibility .25s; z-index:30; box-shadow:0 8px 24px rgba(0,0,0,.2); }
-  .toast.show { transform:none; opacity:1; visibility:visible; }
-  .err { background:var(--card); border-radius:var(--r-card); padding:16px; margin-bottom:16px; }
-  .hometip { background:var(--card); border-radius:var(--r-card); padding:14px 16px 8px; margin-bottom:16px; font-size:15px; line-height:1.55; }
-  .hometip b { display:block; font-size:16px; margin-bottom:4px; }
-  .hometip ol { margin:0; padding-left:1.4em; color:var(--sub); }
-  .hometip button { min-height:44px; color:var(--link); font-weight:600; font-size:15px; }
-  .err b { color:var(--danger); }
-
-  /* 使い方の一覧（下から出る） */
-  .sheet-wrap { position:fixed; inset:0; background:var(--scrim); display:none; align-items:flex-end; z-index:40; }
-  .sheet-wrap.show { display:flex; }
-  .sheet { width:100%; max-width:560px; margin:0 auto; background:var(--bg); border-radius:14px 14px 0 0; padding:8px 16px calc(24px + env(safe-area-inset-bottom)); }
-  .sheet h2 { font-size:17px; text-align:center; margin:8px 0 16px; }
-  .sheet ul { list-style:none; margin:0; padding:0; background:var(--card); border-radius:var(--r-card); overflow:hidden; }
-  .sheet li button { width:100%; text-align:left; min-height:56px; padding:10px 16px; border-top:1px solid var(--line); display:block; }
-  .sheet li:first-child button { border-top:0; }
-  .sheet li small { display:block; color:var(--sub); font-size:13px; }
-  .sheet .close { display:none; }
+  .crop-zoom input { flex:1; accent-color:#8A9FD3; min-height:44px; }
 
   /* 画面ツアー：押す所を光らせ、吹き出しで一言 */
-  .tour-hole { position:fixed; border-radius:12px; box-shadow:0 0 0 9999px var(--scrim); z-index:50; pointer-events:none; transition:all .25s ease; }
-  .tour-tip { position:fixed; left:16px; right:16px; max-width:528px; margin:0 auto; background:var(--card); color:var(--ink); border-radius:var(--r-card); padding:16px; z-index:51; box-shadow:0 8px 24px rgba(0,0,0,.25); }
+  .tour-hole { position:fixed; border-radius:var(--r-md); box-shadow:0 0 0 9999px var(--scrim); z-index:50; pointer-events:none; transition:all .25s ease; }
+  .tour-tip { position:fixed; left:16px; right:16px; max-width:528px; margin:0 auto; background:var(--card); color:var(--ink); border-radius:var(--r-md); padding:16px; z-index:51; box-shadow:0 8px 24px rgba(0,0,0,.25); }
   .tour-tip p { margin:0 0 12px; font-size:16px; }
   .tour-tip .nav { display:flex; align-items:center; gap:8px; }
   .tour-tip .count { flex:1; font-size:13px; color:var(--sub); }
-  .tour-tip button { min-height:44px; padding:0 14px; border-radius:var(--r-ctl); font-weight:600; font-size:15px; }
-  .tour-tip .next { background:var(--link); color:#fff; }
+  .tour-tip button { min-height:44px; padding:0 16px; border-radius:var(--r-sm); font-weight:600; font-size:15px; }
+  .tour-tip .next { background:var(--ink); color:var(--bg); }
   .tour-tip .back { color:var(--link); }
   .tour-tip .quit { color:var(--sub); }
+  @media (prefers-reduced-motion: reduce) { .tour-hole { transition:none; } }
 
-  @media (prefers-reduced-motion: reduce) { .toast, .tour-hole { transition:none; } }
-  @media (min-width:700px) { main { padding-top:40px; } }
+  /* ===== iPad の横（いちばん使う形）：iPad の「メール」と同じ2つの面。画面は動かず、左右それぞれの中だけが動く =====
+     上の帯：店名と3つの回（どちらの手でも届く真ん中）
+     左の面：これから出す投稿（X の形）。下に「X に投稿」がいつも出ている
+     右の面：その回で直す所（載せる人 → その回の書き出し → 今日のこと → お店の設定） */
+  @media (min-width:900px) {
+    :root { --side:400px; }
+    html, body { height:100%; overflow:hidden; }
+    main { max-width:none; height:100vh; height:100dvh; padding:0; display:grid; grid-template-columns:minmax(0, 1fr) var(--side); grid-template-rows:auto minmax(0, 1fr); }
+    .top { grid-column:1 / -1; display:flex; align-items:center; gap:24px; margin:0; padding:calc(12px + env(safe-area-inset-top)) 16px 12px 24px; border-bottom:1px solid var(--line); }
+    .top .t { flex:0 1 300px; }
+    h1 { font-size:22px; }
+    .day { font-size:14px; margin-top:0; }
+    .day .reload { min-height:36px; }
+    .top .sum { display:none; } /* 3つの回の札が「まだ・済み」を出すので、横では1行を省く */
+    .top .slots { flex:1 1 auto; max-width:600px; margin:0 auto; }
+    .slots button { min-height:56px; }
+    .top .help { margin:0; }
+    .col-a { display:flex; flex-direction:column; min-height:0; border-right:1px solid var(--line); }
+    .col-a .scroll { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:24px 24px 24px; }
+    /* 投稿：文を左、画像を右に並べ、スクロールなしで文・画像・「X に投稿」が全部見える（横長の画面を使い切る） */
+    .col-a .post { --sh:clamp(300px, calc(100dvh - 400px), 560px); max-width:1040px; margin:0 auto; display:grid; grid-template-columns:minmax(0, 1fr) auto; grid-template-rows:auto auto 1fr; grid-template-areas:"ph ph" "tx md" "mt md"; column-gap:16px; }
+    .post .ph { grid-area:ph; }
+    .post .ptext { grid-area:tx; padding:12px 0 0 16px; }
+    .post .media { grid-area:md; margin-top:12px; width:calc(var(--sh) * .8 + 128px); min-width:0; } /* 右に「写真を足す」が全部見える幅 */
+    .post .strip { padding:0 16px 4px 0; scroll-padding-left:0; }
+    .post .pmeta { grid-area:mt; align-self:end; flex-direction:column; align-items:flex-start; gap:4px; padding:12px 0 0 16px; }
+    .post .slide { height:var(--sh); }
+    .col-b { min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:0 16px calc(32px + env(safe-area-inset-bottom)); }
+    .col-b > .sec-h:first-child { margin-top:24px; }
+    /* 「X に投稿」：左の面の一番下に止まる（中身を隠さない） */
+    .bar { position:static; border-top:1px solid var(--line); padding:12px 24px calc(12px + env(safe-area-inset-bottom)); }
+    .bar .in { max-width:1040px; }
+    .toast { left:24px; right:calc(var(--side) + 24px); max-width:none; bottom:calc(var(--bar-h) + 16px); }
+    /* シート：iPad では真ん中に浮かぶ形（iOS のフォームシート） */
+    .sheet-wrap { align-items:center; }
+    .sheet { max-width:540px; border-radius:var(--r-lg); max-height:86dvh; padding-bottom:24px; }
+    .sheet-wrap.show .sheet { animation:formIn .22s ease-out; }
+    @keyframes formIn { from { transform:translateY(24px); opacity:0; } }
+    .tour-tip { max-width:440px; }
+  }
+  @media (min-width:1280px) { :root { --side:440px; } }
 </style>
 </head>
 <body>
 <div class="boot" id="boot"><span class="spin" aria-hidden="true"></span><span id="bootMsg">今日のシフトを読んでいます</span></div>
 <main id="app" hidden>
-  <header>
+  <header class="top">
     <div class="t">
-      <p class="date num" id="date"></p>
       <h1 id="shop"></h1>
+      <div class="day"><span class="d num" id="date"></span><span class="num" id="updated"></span><button class="reload" id="reloadBtn" data-tour="reload"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg><span id="reloadLabel" class="num">読み直す</span></button></div>
+      <p class="sum" id="todo" data-tour="todo"></p>
+    </div>
+    <div class="slots" role="tablist" aria-label="投稿の回" data-tour="seg">
+      <button role="tab" class="press" id="tab-open" data-slot="open"></button>
+      <button role="tab" class="press" id="tab-late" data-slot="late"></button>
+      <button role="tab" class="press" id="tab-thanks" data-slot="thanks" data-tour="thanks"></button>
     </div>
     <button class="help" id="helpBtn" aria-label="使い方" data-tour="help">
-      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
     </button>
   </header>
 
-  <div class="hometip" id="homeTip" hidden><b>ホーム画面に置くと、次からアイコン1つで開けます</b><ol><li>Safari で開く（X やインスタの中で開いた時は、右上か右下の「…」から「Safari で開く」）</li><li>上の共有ボタン（四角に上向きの矢印）から「ホーム画面に追加」</li></ol><button id="homeTipClose">閉じる</button></div>
-  <div id="errBox"></div>
-  <div class="todo" id="todo" data-tour="todo"></div>
+  <div class="col-a">
+    <div class="scroll" id="scrollA">
+      <div class="hometip" id="homeTip" hidden><b>ホーム画面に置くと、次からアイコン1つで開けます</b><ol><li>Safari で開く（X やインスタの中で開いた時は、右上か右下の「…」から「Safari で開く」）</li><li>上の共有ボタン（四角に上向きの矢印）から「ホーム画面に追加」</li></ol><button id="homeTipClose">閉じる</button></div>
+      <div id="errBox"></div>
 
-  <div class="seg" role="tablist" data-tour="seg">
-    <button role="tab" id="tab-open" data-slot="open"></button>
-    <button role="tab" id="tab-late" data-slot="late"></button>
-    <button role="tab" id="tab-thanks" data-slot="thanks" data-tour="thanks"></button>
+      <article class="post" data-tour="preview" aria-label="これから出す投稿">
+        <div class="ph">
+          <span class="av" id="av" aria-hidden="true"></span>
+          <span class="who"><b id="pwho"></b><small id="pslot"></small></span>
+          <span class="tag" id="ptag">下書き</span>
+        </div>
+        <div class="ptext">
+          <textarea class="text" id="text" rows="6" aria-label="投稿する文（押すと直せる）" data-tour="text"></textarea>
+          <div class="edited" id="editedRow" hidden><span>直した文を使っています</span><button id="textReset">元の文に戻す</button></div>
+        </div>
+        <div class="media" data-tour="extras">
+          <div class="strip" id="strip">
+            <div class="slide" id="shot"><div class="skel" id="skel"><span style="display:grid;justify-items:center"><span class="spin" aria-hidden="true"></span>画像を作っています</span></div><img id="img" alt="" hidden><span class="no num" id="shotNo" hidden>1</span></div>
+            <span id="exSlides" style="display:contents"></span>
+          </div>
+        </div>
+        <input type="file" id="exFile" accept="image/*" multiple hidden>
+        <div class="pmeta"><span class="ev" id="eventLine"></span><span class="num" id="count"></span></div>
+      </article>
+    </div>
+
+    <div class="bar" id="bar">
+      <div class="in">
+        <div class="posted" id="posted" data-tour="posted"></div>
+        <p class="why" id="why" hidden></p>
+        <div class="acts">
+          <span style="display:contents" data-tour="spare">
+            <button class="sec press" id="copyBtn"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>文コピー</button>
+            <button class="sec press" id="saveBtn"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>画像保存</button>
+          </span>
+          <button class="primary press" id="postBtn" data-tour="post">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>
+            <span id="postLabel">X に投稿</span><span class="cnt num" id="postCnt"></span>
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 
-  <div class="actions">
-    <button class="primary" id="postBtn" data-tour="post">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>
-      <span>X に投稿</span>
-    </button>
-    <p class="why" id="why" hidden></p>
-    <div class="row3" data-tour="spare">
-      <button class="secondary" id="copyBtn">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>文をコピー</button>
-      <button class="secondary" id="saveBtn">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>画像を保存</button>
-      <button class="secondary" id="reloadBtn" data-tour="reload">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg><span id="reloadLabel">読み直す</span></button>
-    </div>
-    <div class="posted" id="posted" data-tour="posted"></div>
+  <div class="col-b" id="scrollB">
+    <div class="sec-h"><h2 id="peopleH">載せる人</h2></div>
+    <section data-tour="people">
+      <ul class="group plist" id="plist"></ul>
+      <p class="gone-h" id="goneH" hidden></p>
+      <ul class="group gone" id="gone" hidden></ul>
+      <p class="foot" id="pFoot"></p>
+      <input type="file" id="phFile" accept="image/*" hidden>
+    </section>
+
+    <div class="sec-h"><h2 id="openerH">開店前の書き出し</h2></div>
+    <section data-tour="opener">
+      <div class="group">
+        <label class="field"><span id="openerSub">文の一番上に付く言葉</span><input id="w-slot" maxlength="60" placeholder="なし" enterkeyhint="done" autocomplete="off"></label>
+        <label class="field" id="cutRow" data-tour="cut"><span>夜の投稿に載せる人</span><select id="w-cut"></select></label>
+      </div>
+      <p class="foot" id="slotFoot">空にすると付きません。書き終わると自動で保存し、明日からも付きます。</p>
+    </section>
+
+    <div class="sec-h" id="todayH"><h2>今日のこと</h2></div>
+    <section class="group hours" data-tour="hours">
+      <div class="hrow"><span class="hl">営業時間</span><select id="hOpen" aria-label="開店の時刻"></select><span class="tl" aria-hidden="true">〜</span><select id="hClose" aria-label="閉店の時刻"></select></div>
+      <p class="hnote" id="hNote"></p>
+      <div class="hrow ev" data-tour="event"><label class="hl" for="evIn">イベント</label><input id="evIn" type="text" maxlength="40" enterkeyhint="done" autocomplete="off" placeholder="なし"></div>
+      <p class="hnote" id="evNote"></p>
+    </section>
+
+    <div class="sec-h"><h2>お店の設定</h2></div>
+    <section data-tour="words">
+      <div class="group">
+        <label class="field"><span>見出し（【日付】【店名】は毎日の値になる）</span><input id="w-head" maxlength="60" placeholder="【日付】 【店名】" enterkeyhint="next" autocomplete="off"></label>
+        <label class="field"><span>締めの一言（3回とも文の一番下）</span><input id="w-closer" maxlength="60" placeholder="なし" enterkeyhint="done" autocomplete="off"></label>
+      </div>
+      <p class="foot" id="wordsFoot">空にすると付きません。書き終わると自動で保存し、明日からも付きます。</p>
+    </section>
+    <section data-tour="bg" style="margin-top:16px">
+      <div class="group bgrow">
+        <div class="bgthumb" id="bgThumb" aria-hidden="true">なし</div>
+        <div class="bgbtns"><button id="bgPick">画像の背景を選ぶ</button><button id="bgClear" class="quiet" hidden>ブランドの色に戻す</button></div>
+        <input type="file" id="bgFile" accept="image/*" hidden>
+      </div>
+      <p class="foot" id="bgFoot">縦長（4:5）に合わせて真ん中を使います。文字が読めるよう、上に薄い面を重ねます。</p>
+    </section>
   </div>
-
-  <section class="preview" data-tour="preview">
-    <div class="shot"><div class="skel" id="skel"><span style="display:grid;justify-items:center"><span class="spin" aria-hidden="true"></span>画像を作っています</span></div><img id="img" alt="" hidden></div>
-    <div class="body">
-      <textarea class="text" id="text" rows="6" aria-label="投稿する文（そのまま直せる）" data-tour="text"></textarea>
-      <div class="edited" id="editedRow" hidden><span>直した文を使っています</span><button id="textReset">元の文に戻す</button></div>
-      <div class="meta"><span id="eventLine"></span><span class="num" id="count"></span></div>
-    </div>
-  </section>
-
-  <section class="hours" data-tour="hours">
-    <div class="hrow"><span class="hl">今日の営業時間</span><select id="hOpen" aria-label="開店の時刻"></select><span aria-hidden="true">〜</span><select id="hClose" aria-label="閉店の時刻"></select></div>
-    <p class="hnote" id="hNote"></p>
-    <div class="hrow ev" data-tour="event"><label class="hl" for="evIn">今日のイベント</label><input id="evIn" type="text" maxlength="40" enterkeyhint="done" autocomplete="off" placeholder="なし"></div>
-    <p class="hnote" id="evNote"></p>
-  </section>
-  <section class="people" data-tour="people">
-    <div class="hd"><h2 id="peopleH">この回に載せる人</h2>
-      <button id="fixBtn" data-tour="fix"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>人を足す・外す</button></div>
-    <ul class="group plist" id="plist"></ul>
-    <p class="foot" id="pFoot"></p>
-    <input type="file" id="phFile" accept="image/*" hidden>
-  </section>
-
-
-  <section class="words" data-tour="words">
-    <h2>文の言葉（この店の設定）</h2>
-    <div class="group">
-      <label class="field"><span>見出し（【日付】【店名】は毎日の値になる）</span><input id="w-head" maxlength="60" placeholder="【日付】 【店名】" enterkeyhint="next" autocomplete="off"></label>
-      <label class="field"><span>開店前の書き出し（文の一番上）</span><input id="w-open" maxlength="60" placeholder="なし" enterkeyhint="next" autocomplete="off"></label>
-      <label class="field"><span>夜の書き出し（文の一番上）</span><input id="w-late" maxlength="60" placeholder="なし（例 まだ間に合います）" enterkeyhint="next" autocomplete="off"></label>
-      <label class="field"><span>閉店後の書き出し（お礼。空ならこの言葉）</span><input id="w-thanks" maxlength="60" placeholder="本日もご来店ありがとうございました！" enterkeyhint="next" autocomplete="off"></label>
-      <label class="field"><span>締めの一言（文の一番下）</span><input id="w-closer" maxlength="60" placeholder="なし" enterkeyhint="done" autocomplete="off"></label>
-      <label class="field" data-tour="cut"><span>夜の投稿に載せる人</span><select id="w-cut"></select></label>
-    </div>
-    <p class="foot" id="wordsFoot">空にすると付きません。書き終わると自動で保存し、明日からも付きます。</p>
-  </section>
-
-  <section class="words" data-tour="bg">
-    <h2>画像の背景（この店の設定）</h2>
-    <div class="group bgrow">
-      <div class="bgthumb" id="bgThumb" aria-hidden="true">なし</div>
-      <div class="bgbtns"><button id="bgPick">背景の画像を選ぶ</button><button id="bgClear" class="quiet" hidden>ブランドの色に戻す</button></div>
-      <input type="file" id="bgFile" accept="image/*" hidden>
-    </div>
-    <p class="foot" id="bgFoot">縦長（4:5）に合わせて真ん中を使います。文字が読めるよう、上に薄い面を重ねます。</p>
-  </section>
-
-  <footer>
-    <span class="num" id="updated"></span>
-  </footer>
 </main>
 
 <div class="crop" id="crop" role="dialog" aria-label="写真の位置と大きさ" hidden>
@@ -409,40 +470,12 @@
   <label class="crop-zoom"><span>大きさ</span><input type="range" id="cropZoom" min="1" max="4" step="0.01" value="1"></label>
 </div>
 
-<button class="primary float" id="postFloat" hidden aria-label="X に投稿（下のボタン）">
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>
-  <span id="postFloatLabel">X に投稿</span>
-</button>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<div class="sheet-wrap" id="fsheet" aria-hidden="true">
-  <div class="sheet" role="dialog" aria-labelledby="fxTitle">
-    <div class="sh-top"><div class="grab" aria-hidden="true"></div><div class="sh-bar">
-      <span class="l"><button id="fxBack" hidden>キャンセル</button></span>
-      <h2 id="fxTitle">今日の出勤を直す</h2>
-      <span class="r"><button id="fxDone" class="strong">完了</button><button id="fxSave" class="strong" hidden>保存</button></span>
-    </div></div>
-    <p class="fx-note">直すのは今日の投稿だけ。店のシフト表は変わりません</p>
-    <div id="fxListView">
-      <ul class="fx-list group" id="fxList" style="list-style:none;margin:0;padding:0"></ul>
-      <button class="secondary fx-add" id="fxAdd"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>人を足す</button>
-    </div>
-    <div class="fx-form" id="fxForm" hidden>
-      <div class="group">
-        <label class="field"><span>名前</span><input id="fx-name" maxlength="30" placeholder="例 みく" enterkeyhint="next" autocomplete="off"></label>
-        <div class="row2">
-          <label class="field"><span>出</span><select id="fx-start"></select></label>
-          <label class="field"><span>退</span><select id="fx-end"></select></label>
-        </div>
-        <label class="field" id="fx-staffRow"><span>スタッフ番号（分かれば。写真と X の ID を名簿から取る）</span><input id="fx-staff" inputmode="numeric" maxlength="8" placeholder="例 514001" enterkeyhint="done" autocomplete="off"></label>
-      </div>
-      <div class="group fx-btns" style="margin-top:24px;gap:0">
-        <button class="plain" id="fxRestore" hidden>シフト表の通りに戻す</button>
-        <button class="danger" id="fxRemove">今日は外す</button>
-      </div>
-    </div>
-    <p class="foot" id="fxFoot"></p>
-    <button class="close" id="fxClose">閉じる</button>
+<div class="alert-wrap" id="alert" hidden>
+  <div class="alert" role="alertdialog" aria-modal="true" aria-labelledby="alTitle" aria-describedby="alMsg">
+    <b id="alTitle"></b><p id="alMsg"></p>
+    <div class="al-btns"><button id="alNo">キャンセル</button><button id="alYes" class="danger">消す</button></div>
   </div>
 </div>
 
@@ -469,7 +502,7 @@
     <div class="sh-top"><div class="grab" aria-hidden="true"></div><div class="sh-bar">
       <span class="l"></span><h2>使い方</h2><span class="r"><button id="tourDone" class="strong">閉じる</button></span>
     </div></div>
-    <ul id="tourList"></ul>
+    <ul class="menu" id="tourList"></ul>
     <button class="close" id="sheetClose">閉じる</button>
   </div>
 </div>
@@ -484,7 +517,7 @@
   // GAS の画面：サーバーが今日の分を入れて渡す。GitHub Pages の画面：URL の # の後ろ（s＝店番号・k＝店の鍵）から読んで、API で取りに行く
   var BOOT = (function () { var q = new URLSearchParams(location.hash.slice(1)), s = q.get('s') || '', k = q.get('k') || ''; try { if (s && k) localStorage.setItem('xsp_store', JSON.stringify({ s: s, k: k })); else { var o = JSON.parse(localStorage.getItem('xsp_store') || 'null'); if (o && o.s && o.k) { s = o.s; k = o.k; history.replaceState(null, '', '#s=' + encodeURIComponent(s) + '&k=' + encodeURIComponent(k)); } } } catch (e) {} return { shop: s, key: k, day: null }; })();
   var API = 'https://script.google.com/macros/s/AKfycbx4gIHCi_QL_Gw9eV8x8luH9sba9__yHoRrwWKUpr4fJuR4WW78vSp6Moe9qn37evnUtw/exec';
-  var PAGE_VER = '37e5015663'; // GitHub Pages の画面の版（tools/build-pages.mjs が入れる）。新しい版が出ていたら開き直す
+  var PAGE_VER = 'f9e79fce34'; // GitHub Pages の画面の版（tools/build-pages.mjs が入れる）。新しい版が出ていたら開き直す
   function checkVer() {
     if (PAGE_VER.indexOf('__') === 0 || (window.google && google.script)) return;
     fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (v) {
@@ -495,7 +528,7 @@
     }).catch(function () { });
   }
   checkVer(); // GitHub Pages の画面の時だけ使う（tools/build-pages.mjs が GAS の /exec を入れる）
-  var state = { day: null, slot: 'open', off: { open: {}, late: {}, thanks: {} }, png: {}, tpl: null, busy: false };
+  var state = { day: null, slot: 'open', off: { open: {}, late: {}, thanks: {} }, png: {}, tpl: null, busy: false, extra: {} };
   var $ = function (id) { return document.getElementById(id); };
 
   // 閉店の1時間前を過ぎたか（閉店後のお礼の投稿を出す頃。閉店の時刻はその日の営業時間。無ければ 5:00）
@@ -588,11 +621,20 @@
     intentUrl: function (text) { return 'https://x.com/intent/tweet?text=' + encodeURIComponent(text); },
     canShareFile: function (file) { try { return !!(navigator.canShare && navigator.canShare({ files: [file] })); } catch (e) { return false; } },
     /** 画像と文を共有の画面へ。ダメなら文入りの X の投稿画面を開く（画像は長押しで保存） */
-    share: function (png, text) {
+    canShareFiles: function (files) { try { return !!(navigator.canShare && navigator.canShare({ files: files })); } catch (e) { return false; } },
+    /** extras：2枚目からの写真（店の人が足した物。File の配列） */
+    share: function (png, text, extras) {
       copyText(text); // iOS は文を落とすことがあるので先にコピー（X で空なら貼るだけ）
       var file = new File([png.blob], png.name, { type: 'image/jpeg' });
+      var files = [file].concat(extras || []);
+      if (files.length > 1 && Sender.canShareFiles(files)) {
+        return navigator.share({ files: files, text: text }).then(function () { return 'shared'; }, function (e) {
+          if (e && e.name === 'AbortError') return 'cancelled';
+          return Sender.openIntent(text);
+        });
+      }
       if (Sender.canShareFile(file)) {
-        return navigator.share({ files: [file], text: text }).then(function () { return 'shared'; }, function (e) {
+        return navigator.share({ files: [file], text: text }).then(function () { return files.length > 1 ? 'sharedOne' : 'shared'; }, function (e) {
           if (e && e.name === 'AbortError') return 'cancelled';
           return Sender.openIntent(text);
         });
@@ -616,67 +658,88 @@
 
   // ===== 画面を描く =====
   function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/[<]/g, '&lt;').replace(/>/g, '&gt;'); }
+  var BRAND_DARK = { 'ニコバー': '#E77795', 'ギルド': '#E3B04B', 'もふる': '#DB8954', '割れめ': '#62AACE', '濃いめ': '#F17661' };
+  function brandColors(brand) {
+    var pl = XPB.paletteFor(brand), r = document.documentElement.style;
+    r.setProperty('--brand-l', pl.accent); r.setProperty('--brand-d', BRAND_DARK[brand] || '#60B394'); r.setProperty('--brand-soft', pl.soft);
+  }
+  /** 閉店後の投稿を出す頃（閉店の1時間前）の時刻 */
+  function dueFrom(d) { var c = XPB.toMin((d.open || {}).close); if (isNaN(c)) c = 29 * 60; c -= 60; return (Math.floor(c / 60) % 24) + ':' + ('0' + (c % 60)).slice(-2); }
   function fmtDate(ymd) { var p = ymd.split('-').map(Number); return p[1] + '/' + p[2] + '(' + XPB.dowOf(ymd) + ') の投稿'; }
   function draw() {
     var d = state.day, p = effective();
-    $('date').innerHTML = (p.slot === 'thanks' ? fmtDate(p.date).replace(' の投稿', '') + ' の出勤メンバー（閉店後に出す）' : fmtDate(p.date)) + (d.stage === 'test' ? '<span class="stage">テスト中<\/span>' : '');
+    $('date').innerHTML = fmtDate(d.date).replace(' の投稿', '') + (d.stage === 'test' ? ' <span class="stage">テスト中<\/span>' : '');
     $('shop').textContent = d.shopName;
+    brandColors(d.brand);
     var due = d.slots.filter(function (s) { return s.slot !== 'thanks' || closeDue(d); }); // 閉店後：閉店の1時間前から数える
     var left = due.filter(function (s) { return !s.postedAt; }).length;
     var todo = $('todo');
-    todo.className = 'todo ' + (left ? 'need' : 'done');
+    todo.className = 'sum ' + (left ? 'need' : 'done');
     todo.innerHTML = left
-      ? '<span class="mark">!<\/span><span>まだ出していない投稿 ' + left + '件<br><span class="sub">' + due.filter(function (s) { return !s.postedAt; }).map(function (s) { return XPB.SLOT_LABEL[s.slot]; }).join('・') + 'の分<\/span><\/span>'
-      : '<span class="mark">✓<\/span><span>' + (due.length < d.slots.length ? '今出す分は全部出しました' : '今日の分は全部出しました') + '<\/span>';
+      ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 7v6"/><path d="M12 17h.01"/><\/svg>まだ出していない投稿が ' + left + '件'
+      : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/><\/svg>' + (due.length < d.slots.length ? '今出す分は全部出しました' : '今日の分は全部出しました');
     var past = p.date !== d.date; // 閉店後で次の営業日の分を見ている：営業時間と人の直しは今日の分なので隠す（次の日の分は出すだけ）
-    document.querySelector('.hours').hidden = past; $('fixBtn').hidden = past;
+    document.querySelector('.hours').hidden = past; $('todayH').hidden = past;
     ['open', 'late', 'thanks'].forEach(function (slot) {
       var s = d.slots.filter(function (x) { return x.slot === slot; })[0];
       var b = $('tab-' + slot);
       b.hidden = !s; if (!s) return; // 古い版の覚えた分（閉店後の回が無い）でも止めない
       b.setAttribute('aria-selected', String(slot === state.slot));
-      var label = slot === 'open' ? '開店前' : slot === 'thanks' ? '閉店後' + (s.date !== d.date ? ' ' + Number(s.date.slice(5, 7)) + '/' + Number(s.date.slice(8)) : '') : '夜 ' + XPB.publicTime(d.lateFrom) + '〜';
-      b.innerHTML = '<span class="st ' + (s.postedAt ? 'done' : 'need') + '" aria-hidden="true">' + (s.postedAt ? '✓' : '') + '<\/span>' + label + '<span class="sr" style="position:absolute;left:-9999px">' + (s.postedAt ? ' 投稿済み' : ' まだ') + '<\/span>';
+      var label = slot === 'open' ? '開店前' : slot === 'thanks' ? '閉店後' : '夜 ' + XPB.publicTime(d.lateFrom) + '〜';
+      var dueNow = slot !== 'thanks' || closeDue(d), st = s.postedAt ? 'done' : dueNow ? 'need' : 'wait';
+      b.className = 'press ' + st;
+      var sub = s.postedAt ? '<svg class="ck" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/><\/svg>' + s.postedAt + ' 済み'
+        : '<span class="dot" aria-hidden="true"><\/span>' + (dueNow ? 'まだ' : dueFrom(d) + 'から');
+      b.innerHTML = '<span class="sl">' + label + '<\/span><span class="ss num">' + sub + '<\/span>';
     });
     drawText(p);
+    drawExtras();
+    $('av').textContent = Array.from(d.brand || d.shopName || '')[0] || '';
+    $('pwho').textContent = d.shopName;
+    $('pslot').textContent = XPB.SLOT_LABEL[p.slot] + 'の投稿（' + (p.slot === 'thanks' ? fmtDate(p.date).replace(' の投稿', '') + ' の出勤メンバー' : fmtDate(p.date).replace(' の投稿', '')) + '）';
+    var ptag = $('ptag'); ptag.className = 'tag' + (cur().postedAt ? ' ok' : ''); ptag.textContent = cur().postedAt ? '投稿済み' : '下書き';
     $('eventLine').textContent = d.event ? 'イベント：' + d.event : '';
     drawHours(d);
     drawEvent(d);
-    // 載せる人（丸・写真・名前・時間・X の ID。どれも押すとその場で直せる）。打っている途中・時刻を選んでいる途中は描き直さない
-    var all = cur().members, off = state.off[state.slot];
-    $('peopleH').textContent = XPB.SLOT_LABEL[state.slot] + 'に載せる人（' + all.filter(function (m) { return !off[m.name]; }).length + '人）';
-    $('pFoot').textContent = past ? '丸を押すと、この回だけ外せます（次の営業日の分は、ここでは直せません）' : '丸を押すと、この回だけ外せます。写真・名前・時間・X の ID は、押すとその場で直せます（今日の投稿だけ。シフト表は変わりません）';
+    // 載せる人（写真・名前・時間・X の ID は押すとその場で直せる。× か左にスワイプで消す・一番下の「人を足す」で足す）。打っている途中・時刻を選んでいる途中は描き直さない
+    var off = state.off[state.slot], all = cur().members.filter(function (m) { return !off[m.name]; });
+    $('peopleH').textContent = XPB.SLOT_LABEL[state.slot] + 'に載せる人 ' + all.length + '人';
+    $('pFoot').textContent = past ? 'この回は次の営業日の人です。× で消せます（名前・時間は、その日になってから直せます）' : '写真・名前・時間・X の ID は、押すとその場で直せます。直すのは今日の投稿だけで、シフト表は変わりません';
     if ($('plist').contains(document.activeElement)) plistLater = true; else { plistLater = false; drawPeople(all, off, past); }
+    drawSlotWord();
     // 押せるか
     var none = !p.members.length;
     $('postBtn').disabled = none;
     $('why').hidden = !none;
     $('why').textContent = none ? '載せる人がいないので出せません。シフト表を直したら「読み直す」' : '';
     var s = cur();
+    $('posted').className = 'posted' + (s.postedAt ? ' done' : '');
     $('posted').innerHTML = s.postedAt
-      ? '<span class="ok" aria-hidden="true">✓<\/span><span class="num">' + s.postedAt + ' に投稿済み<\/span><button id="undoBtn">取り消す<\/button>'
-      : '<span>投稿したら、ここに時刻が出ます<\/span>';
+      ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/><\/svg><span class="num">' + s.postedAt + ' に投稿済み<\/span><button id="undoBtn">取り消す<\/button>'
+      : ''; // まだの時は上の札と「下書き」で分かるので、1行省く
     if (s.postedAt) $('undoBtn').onclick = function () { mark(false); };
-    $('updated').textContent = d.builtAt.slice(11, 16) + ' にシフトを読んだ';
-    $('postFloatLabel').textContent = XPB.SLOT_LABEL[state.slot] + 'を X に投稿';
-    floatSync();
+    $('postBtn').classList.toggle('again', !!s.postedAt);
+    $('postLabel').textContent = s.postedAt ? 'もう一度投稿' : 'X に投稿';
+    $('updated').textContent = d.builtAt.slice(11, 16) + ' に読んだ';
     drawImage(p);
   }
 
   var plistLater = false;
-  var CHECK = '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5l2.6 2.6L11 4.5"/><\/svg>';
   var PENCIL = '<svg class="pen" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/><\/svg>';
   function mk(tag, cls) { var e = document.createElement(tag); if (cls) e.className = cls; return e; }
   function rosterOf(name) { return (state.day.roster || []).filter(function (r) { return r.name === name; })[0]; }
+  var X_ICON = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M15 9l-6 6M9 9l6 6"/><\/svg>';
+  var PLUS = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/><\/svg>';
+  var adding = false;
   function drawPeople(all, off, past) {
     var ul = $('plist'), d = state.day;
     ul.innerHTML = all.length ? '' : '<li class="empty">' + esc(d.note || (state.slot === 'late' ? XPB.publicTime(d.lateFrom) + 'より後まで居る人がいない' : state.slot === 'thanks' ? 'この日のシフトに名前が無い' : '今日のシフトに名前が無い')) + '<\/li>';
     all.forEach(function (m) {
-      var on = !off[m.name], r = past ? null : rosterOf(m.name), li = mk('li', on ? 'on' : 'off');
-      // 丸：この回に載せる／外す
-      var ck = mk('button', 'ckb'); ck.setAttribute('role', 'checkbox'); ck.setAttribute('aria-checked', String(on)); ck.setAttribute('aria-label', m.name + 'を載せる');
-      ck.innerHTML = '<span class="ck" aria-hidden="true">' + (on ? CHECK : '') + '<\/span>';
-      ck.onclick = function () { off[m.name] = !off[m.name]; draw(); };
+      var r = past ? null : rosterOf(m.name), li = mk('li', 'sw'), front = mk('div', 'front');
+      // 左にスワイプで出る「消す」（押すと確かめる）
+      var acts = mk('div', 'acts2'), del = mk('button', 'del'); del.textContent = '消す';
+      del.onclick = function () { li._close && li._close(); askRemove(m, r, past); };
+      acts.appendChild(del);
       // 写真：押すとその人の写真（選ぶ・今日だけの写真を入れる）
       var ph = mk('button', 'phb'); ph.setAttribute('aria-label', m.name + 'の写真を変える');
       ph.innerHTML = '<span class="ini">' + iniHtml(m) + '<\/span>' + (!m.photo && !past ? '<span class="plus" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/><\/svg><\/span>' : '');
@@ -706,7 +769,82 @@
       else { xb.setAttribute('aria-label', m.xId ? m.name + 'の X の ID ' + m.xId + '（押すと直せる）' : m.name + 'の X の ID を入れる'); xb.onclick = function () { inlineEdit(xb, { value: m.xId || '', max: 40, label: m.name + 'の X の ID', placeholder: '例 @nicobar_miku', x: true, save: function (v) { saveX(m.name, v); } }); }; }
       l2.appendChild(xb);
       pb.appendChild(l1); pb.appendChild(l2);
-      li.appendChild(ck); li.appendChild(ph); li.appendChild(pb); ul.appendChild(li);
+      // 右端の ×：押すと「消しますか？」
+      var rm = mk('button', 'rm'); rm.innerHTML = X_ICON; rm.setAttribute('aria-label', m.name + 'を消す');
+      rm.onclick = function () { askRemove(m, r, past); };
+      front.appendChild(ph); front.appendChild(pb); front.appendChild(rm);
+      li.appendChild(acts); li.appendChild(front); ul.appendChild(li);
+      swipeRow(li, front, acts);
+    });
+    // 一番下：人を足す（確かめずにすぐ足す。次の営業日の分は、その日になってから）
+    if (!past) {
+      var la = mk('li');
+      if (adding) { la.className = 'addrow'; drawAddRow(la); }
+      else {
+        var ab = mk('button', 'addp press'); ab.id = 'addBtn'; ab.setAttribute('data-tour', 'add');
+        ab.innerHTML = '<span class="pl">' + PLUS + '<\/span>人を足す';
+        ab.onclick = function () { adding = true; redrawPeople(); var n = $('addName'); if (n) n.focus(); };
+        la.appendChild(ab);
+      }
+      ul.appendChild(la);
+    }
+    // 今日は消した人（戻す）
+    var gone = past ? Object.keys(off).filter(function (k) { return off[k]; }).map(function (k) { return { name: k, local: true }; }) : (d.removed || []);
+    $('goneH').hidden = $('gone').hidden = !gone.length;
+    $('goneH').textContent = past ? 'この回から消した人' : '今日は消した人（シフト表には残っています）';
+    $('gone').innerHTML = '';
+    gone.forEach(function (g) {
+      var li = mk('li'), sp = mk('span'), bk = mk('button'); sp.textContent = g.name; bk.textContent = '戻す';
+      bk.setAttribute('aria-label', g.name + 'を戻す');
+      bk.onclick = function () { if (g.local) { delete off[g.name]; draw(); toast(g.name + 'を戻しました'); } else fixOp({ type: 'restore', orig: g.orig }, g.name + 'を戻しました'); };
+      li.appendChild(sp); li.appendChild(bk); $('gone').appendChild(li);
+    });
+  }
+  /** 足す行：名前・出・退。Return か「足す」ですぐ足す（確かめない） */
+  function drawAddRow(li) {
+    var d = state.day, a1 = mk('div', 'ar1'), nm = mk('input', 'inl'), tm = mk('span', 'tms'), s1 = mk('select', 'tsel'), s2 = mk('select', 'tsel');
+    nm.id = 'addName'; nm.maxLength = 30; nm.placeholder = '名前（例 みく）'; nm.autocomplete = 'off'; nm.setAttribute('enterkeyhint', 'done'); nm.setAttribute('aria-label', '足す人の名前');
+    fillTimes(s1, hm((d.open || {}).time) || '19:00', true); fillTimes(s2, 'LAST', true);
+    s1.setAttribute('aria-label', '出勤の時刻'); s2.setAttribute('aria-label', '退勤の時刻');
+    tm.appendChild(s1); tm.appendChild(document.createTextNode('〜')); tm.appendChild(s2);
+    a1.appendChild(nm); a1.appendChild(tm);
+    var a2 = mk('div', 'ar2'), no = mk('button'), go = mk('button', 'go'); no.textContent = 'やめる'; go.textContent = '足す';
+    var save = function () {
+      var v = nm.value.replace(/\s+/g, ' ').trim();
+      if (!v) { nm.focus(); toast('名前を入れてください'); return; }
+      adding = false; nm.blur();
+      fixOp({ type: 'add', name: v, start: s1.value, end: s2.value, staffId: '' }, v + 'を足しました');
+    };
+    go.onclick = save;
+    no.onclick = function () { adding = false; redrawPeople(); };
+    nm.addEventListener('keydown', function (e) { if (e.isComposing) return; if (e.key === 'Enter') { e.preventDefault(); save(); } else if (e.key === 'Escape') { adding = false; redrawPeople(); } });
+    nm.addEventListener('focus', function () { setTimeout(function () { nm.scrollIntoView({ block: 'center' }); }, 300); }); // キーボードに欄を隠させない
+    a2.appendChild(no); a2.appendChild(go);
+    li.appendChild(a1); li.appendChild(a2);
+  }
+  /** 一覧の中の欄やボタンから離れてから描き直す（打っている途中は描き直さない決まりのため） */
+  function redrawPeople() { var a = document.activeElement; if (a && $('plist').contains(a)) a.blur(); draw(); }
+  /** 消す前に1回だけ確かめる（2026-12-04 オーナー「削除は本当に消しますか」） */
+  function askRemove(m, r, past) {
+    var msg = past ? '閉店後の投稿から消えます。下の「戻す」で戻せます。'
+      : r ? '今日の開店前と夜の投稿から消えます。シフト表は変わりません。' : 'この回の投稿から消えます。';
+    confirmBox(m.name + 'を消しますか？', msg, '消す').then(function (yes) {
+      if (!yes) return;
+      if (past || !r) { state.off[state.slot][m.name] = true; draw(); toast(m.name + 'を消しました'); return; }
+      fixOp(r.added ? { type: 'delAdded', id: r.added } : { type: 'remove', orig: r.orig }, m.name + 'を消しました');
+    });
+  }
+  /** iOS の確認の窓。Yes で true */
+  function confirmBox(title, msg, yesLabel) {
+    return new Promise(function (ok) {
+      var w = $('alert'), back = document.activeElement;
+      $('alTitle').textContent = title; $('alMsg').textContent = msg; $('alYes').textContent = yesLabel || 'はい';
+      w.hidden = false; $('alNo').focus();
+      var done = function (v) { w.hidden = true; $('alYes').onclick = $('alNo').onclick = w.onclick = null; document.removeEventListener('keydown', key); if (back && back.focus && document.contains(back) && !$('plist').contains(back)) back.focus(); ok(v); }; // 一覧の中へは戻さない（戻すと一覧が描き直されない）
+      var key = function (e) { if (e.key === 'Escape') done(false); };
+      $('alYes').onclick = function () { done(true); }; $('alNo').onclick = function () { done(false); };
+      w.onclick = function (e) { if (e.target === w) done(false); };
+      document.addEventListener('keydown', key);
     });
   }
   /** 押した所をその場で打てる欄にする。Return か外を押すと保存（1つの欄だけなのでキーボードを閉じる）。Esc でやめる */
@@ -757,6 +895,7 @@
     countText(ta.value);
   }
   function fitText() { var ta = $('text'); ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; }
+  window.addEventListener('resize', function () { if (state.day) fitText(); }); // iPad を回した時
   function countText(t) {
     var n = XPB.xLength(t);
     $('count').innerHTML = n > XPB.X_LIMIT ? '<span class="over">' + n + ' / ' + XPB.X_LIMIT + '（長すぎ）<\/span>' : n + ' / ' + XPB.X_LIMIT;
@@ -803,7 +942,13 @@
   };
 
   // ===== 文の言葉（店の設定シートに保存。ツアーの中では保存しない） =====
-  var WORDS = [['w-head', 'headline'], ['w-open', 'open'], ['w-late', 'late'], ['w-thanks', 'thanks'], ['w-closer', 'closer']];
+  // 見出し・締めの一言は3回とも同じ（お店の設定）。書き出しは回ごと：選んでいる回の1つだけを出す（2026-12-04 オーナー「無駄を省く」）
+  var WORDS = [['w-head', 'headline'], ['w-closer', 'closer']];
+  var SLOT_WORD = {
+    open: { h: '開店前の書き出し', sub: '開店前の文の一番上に付く言葉', ph: 'なし（例 本日も元気に営業します）' },
+    late: { h: '夜の書き出し', sub: '夜の文の一番上に付く言葉', ph: 'なし（例 まだ間に合います）' },
+    thanks: { h: '閉店後の書き出し', sub: 'お礼の言葉（空ならこの言葉）', ph: '本日もご来店ありがとうございました！' },
+  };
   function fillWords() {
     var w = state.day.texts || { open: '', late: '', thanks: '', closer: '', headline: '' };
     WORDS.forEach(function (x) { $(x[0]).value = x[1] === 'headline' ? (w.headline || XPB.DEFAULT_HEADLINE) : (w[x[1]] || ''); });
@@ -811,27 +956,35 @@
     for (var m = 19 * 60; m <= 26 * 60; m += 30) opts.push(Math.floor(m / 60) + ':' + (m % 60 ? '30' : '00'));
     if (opts.indexOf(cut) < 0) opts.push(cut);
     sel.innerHTML = opts.map(function (t) { return '<option value="' + t + '"' + (t === cut ? ' selected' : '') + '>' + XPB.publicTime(t) + ' より後まで居る人<\/option>'; }).join('');
+    drawSlotWord(true);
   }
-  function wordsFoot(msg, cls) { $('wordsFoot').innerHTML = msg ? '<span class="' + (cls || '') + '">' + msg + '<\/span>' : '空にすると付きません。書き終わると自動で保存し、明日からも付きます。'; }
-  function saveWords(patch) {
+  /** 選んでいる回の書き出しだけを出す（打っている途中は中身を変えない） */
+  function drawSlotWord(force) {
+    var k = state.slot, sw = SLOT_WORD[k], el = $('w-slot'), w = state.day.texts || {};
+    $('openerH').textContent = sw.h; $('openerSub').textContent = sw.sub; el.placeholder = sw.ph;
+    el.setAttribute('aria-label', sw.h);
+    if (force || document.activeElement !== el) el.value = w[k] || '';
+    $('cutRow').hidden = k !== 'late'; // 夜に載せる人の区切りは、夜の回の時だけ
+  }
+  var SAVE_NOTE = '空にすると付きません。書き終わると自動で保存し、明日からも付きます。';
+  function footMsg(id, msg, cls) { $(id).innerHTML = msg ? '<span class="' + (cls || '') + '">' + msg + '<\/span>' : SAVE_NOTE; }
+  function saveWords(patch, foot) {
     if (tour) return;
-    wordsFoot(SPIN + '保存しています', 'saving');
+    foot = foot || 'wordsFoot';
+    footMsg(foot, SPIN + '保存しています', 'saving');
     pending('文を作り直しています');
     return run('apiSaveText', BOOT.shop, BOOT.key, patch).then(function (d) {
       pendingEnd();
       if (d) { setDay(d); draw(); fillWords(); }
-      wordsFoot('保存しました');
-      setTimeout(function () { wordsFoot(''); }, 2500);
-    }).catch(function (e) { pendingEnd(); draw(); wordsFoot(''); toast('保存できませんでした：' + e.message); });
+      footMsg(foot, '保存しました');
+      setTimeout(function () { footMsg(foot, ''); }, 2500);
+    }).catch(function (e) { pendingEnd(); draw(); footMsg(foot, ''); toast('保存できませんでした：' + e.message); });
   }
+  function textsOf() { return state.day.texts || (state.day.texts = { open: '', late: '', thanks: '', closer: '', headline: '' }); }
   WORDS.forEach(function (x, i) {
     var el = $(x[0]), saved = null;
     el.addEventListener('focus', function () { saved = el.value; setTimeout(function () { el.scrollIntoView({ block: 'center' }); }, 300); });
-    el.addEventListener('input', function () {
-      if (!state.day.texts) state.day.texts = { open: '', late: '', thanks: '', closer: '' };
-      state.day.texts[x[1]] = el.value.trim();
-      if ((x[1] === 'open' || x[1] === 'late' || x[1] === 'thanks') && x[1] !== state.slot) { state.slot = x[1]; draw(); } else drawText(effective());
-    });
+    el.addEventListener('input', function () { textsOf()[x[1]] = el.value.trim(); drawText(effective()); });
     el.addEventListener('keydown', function (e) {
       if (e.key !== 'Enter' || e.isComposing) return; // 変換の確定の Enter は使わない
       e.preventDefault();
@@ -840,10 +993,24 @@
     el.addEventListener('blur', function () {
       if (saved === null || el.value.trim() === saved.trim()) return;
       var patch = {}; patch[x[1]] = el.value.trim(); saved = null;
-      saveWords(patch);
+      saveWords(patch, 'wordsFoot');
     });
   });
-  $('w-cut').addEventListener('change', function () { state.slot = 'late'; saveWords({ lateFrom: $('w-cut').value }); });
+  // 回ごとの書き出し（打ち始めた時の回に保存する。打っている途中に回を変えても混ざらない）
+  (function () {
+    var el = $('w-slot'), saved = null, key = null;
+    el.addEventListener('focus', function () { saved = el.value; key = state.slot; setTimeout(function () { el.scrollIntoView({ block: 'center' }); }, 300); });
+    el.addEventListener('input', function () { if (key !== state.slot) return; textsOf()[key] = el.value.trim(); drawText(effective()); });
+    el.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); el.blur(); } });
+    el.addEventListener('blur', function () {
+      var k = key; key = null;
+      if (saved === null || !k || el.value.trim() === saved.trim()) { saved = null; drawSlotWord(); return; }
+      var patch = {}; patch[k] = el.value.trim(); saved = null;
+      saveWords(patch, 'slotFoot');
+      drawSlotWord();
+    });
+  })();
+  $('w-cut').addEventListener('change', function () { saveWords({ lateFrom: $('w-cut').value }, 'slotFoot'); });
 
   var drawSeq = 0, drawP = Promise.resolve();
   function drawImage(p) {
@@ -899,33 +1066,77 @@
     }).catch(function (e) { draw(); toast('印を付けられませんでした：' + e.message); });
   }
 
+  // ===== 2枚目からの写真（2026-12-04 オーナー「画像を複数枚」→ 案A）。店の端末の中だけに持ち、サーバーには送らない =====
+  var EXTRA_MAX = 19; // X は1回に20枚まで（1枚目は出勤の画像）
+  function exKey() { var s = cur(); return (s.date || state.day.date) + '|' + s.slot; }
+  function exList() { var k = exKey(); return state.extra[k] || (state.extra[k] = []); }
+  var exBusy = 0;
+  function drawExtras() {
+    var box = $('exSlides'); if (!box || !state.day) return;
+    var list = exList(), left = EXTRA_MAX - list.length - exBusy, total = list.length + 1 + exBusy;
+    var h = '';
+    list.forEach(function (x, i) {
+      h += '<div class="slide"><img src="' + x.url + '" alt="' + (i + 2) + '枚目の写真"><span class="no num">' + (i + 2) + ' / ' + total + '<\/span><button class="del" data-i="' + i + '" aria-label="' + (i + 2) + '枚目の写真を外す"><span aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/><\/svg><\/span><\/button><\/div>';
+    });
+    for (var j = 0; j < exBusy; j++) h += '<div class="slide busy"><span class="spin" aria-label="写真を入れています"><\/span><\/div>';
+    if (left > 0) h += '<div class="slide add"><button id="exAdd" class="press"><span class="pl" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/><\/svg><\/span>写真を足す<small class="num">あと' + left + '枚<\/small><\/button><\/div>';
+    box.innerHTML = h;
+    $('shotNo').hidden = !list.length; $('shotNo').textContent = '1 / ' + total;
+    $('postCnt').textContent = list.length ? (list.length + 1) + '枚' : '';
+    if ($('exAdd')) $('exAdd').onclick = function () { $('exFile').click(); };
+    [].forEach.call(box.querySelectorAll('.del'), function (b) {
+      b.onclick = function () { var i = Number(b.getAttribute('data-i')), x = list.splice(i, 1)[0]; if (x) URL.revokeObjectURL(x.url); drawExtras(); toast((i + 2) + '枚目の写真を外しました'); };
+    });
+  }
+  /** 選んだ写真を X 向けの JPEG にする（長い辺 2048。iPhone の HEIC もこれで JPEG に） */
+  function shrinkPhoto(f, name) {
+    var url = URL.createObjectURL(f);
+    return loadImg(url).then(function (im) {
+      var M = 2048, s = Math.min(1, M / Math.max(im.naturalWidth || im.width, im.naturalHeight || im.height));
+      var c = document.createElement('canvas'); c.width = Math.round((im.naturalWidth || im.width) * s); c.height = Math.round((im.naturalHeight || im.height) * s);
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      return new Promise(function (ok, ng) { c.toBlob(function (bl) { bl ? ok(bl) : ng(new Error('写真を読めませんでした')); }, 'image/jpeg', 0.9); });
+    }).then(function (bl) { return { file: new File([bl], name, { type: 'image/jpeg' }), url: URL.createObjectURL(bl) }; })
+      .finally(function () { URL.revokeObjectURL(url); });
+  }
+  $('exFile').addEventListener('change', function () {
+    var fs = [].slice.call(this.files || []); this.value = '';
+    if (!fs.length) return;
+    var key = exKey(), list = exList(), room = EXTRA_MAX - list.length - exBusy;
+    if (fs.length > room) { toast('写真は20枚まで（1枚目は出勤の画像）。最初の ' + Math.max(0, room) + ' 枚だけ入れます'); fs = fs.slice(0, Math.max(0, room)); }
+    if (!fs.length) return;
+    exBusy += fs.length; drawExtras();
+    var bad = 0, base = 'x-' + BOOT.shop + '-' + key.replace('|', '-') + '-';
+    fs.reduce(function (pr, f, i) { // 1枚ずつ（iPad で一度に大きい写真を開くと重いので）
+      return pr.then(function () {
+        return shrinkPhoto(f, base + (Date.now() % 100000) + '-' + i + '.jpg').then(function (x) { (state.extra[key] || (state.extra[key] = [])).push(x); }, function () { bad++; })
+          .finally(function () { exBusy--; drawExtras(); });
+      });
+    }, Promise.resolve()).then(function () {
+      toast(bad ? bad + '枚は読めませんでした。ほかの写真で試してください' : '写真を足しました。「X に投稿」で一緒に付きます');
+    });
+  });
+
   // ===== 押した時 =====
   $('tab-open').onclick = function () { state.slot = 'open'; draw(); };
   $('tab-late').onclick = function () { state.slot = 'late'; draw(); };
   $('tab-thanks').onclick = function () { state.slot = 'thanks'; draw(); };
 
-  // 下に浮かぶボタン：上の「X に投稿」が画面に無い・まだ出していない・打っている途中でない時だけ出す
-  var postVis = true;
-  function floatSync() {
-    var f = $('postFloat'), a = document.activeElement, typing = a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
-    f.hidden = postVis || typing || !state.day || $('postBtn').disabled || !!cur().postedAt || !$('app').offsetParent;
-    document.body.classList.toggle('hasfloat', !f.hidden);
-  }
-  if (window.IntersectionObserver) new IntersectionObserver(function (es) { postVis = es[0].isIntersecting; floatSync(); }).observe($('postBtn'));
-  document.addEventListener('focusin', floatSync); document.addEventListener('focusout', function () { setTimeout(floatSync, 0); });
-  $('postFloat').onclick = function () { $('postBtn').onclick(); };
   $('postBtn').onclick = function () {
     if (state.busy) return;
     var p = effective();
     var key = p.slot + '|' + p.members.map(function (m) { return m.name; }).join(',');
     var png = state.png[key];
     if (!png) { toast('画像を作っています。少し待ってもう一度押してください'); return; }
+    if (exBusy) { toast('足した写真を入れています。少し待ってもう一度押してください'); return; }
     state.busy = true;
+    var ex = exList().map(function (x) { return x.file; });
     // 共有の画面は「押した直後」に呼ぶ必要がある（iOS）。画像は先に作ってある物を使う
-    Sender.share(png, p.text).then(function (r) {
+    Sender.share(png, p.text, ex).then(function (r) {
       if (r === 'cancelled') { toast('やめました（投稿していません）'); return; }
-      if (r === 'shared') toast('X を選んで「ポスト」を押せば完了。文が空なら長押しで貼り付け');
-      else toast('X の投稿画面を開きました。画像は上の画像を長押しで保存して付けてください');
+      if (r === 'shared') toast((ex.length ? '画像 ' + (ex.length + 1) + ' 枚を渡しました。' : '') + 'X を選んで「ポスト」を押せば完了。文が空なら長押しで貼り付け');
+      else if (r === 'sharedOne') toast('足した写真は一緒に渡せませんでした。「画像を保存」で写真に入れて、X で選んでください');
+      else toast('X の投稿画面を開きました。画像は「画像を保存」で写真に入れてから付けてください');
       return mark(true);
     }).finally(function () { state.busy = false; });
   };
@@ -935,6 +1146,8 @@
     var p = effective();
     renderPng(p).then(function (png) {
       var file = new File([png.blob], png.name, { type: 'image/jpeg' });
+      var all = [file].concat(exList().map(function (x) { return x.file; }));
+      if (all.length > 1 && Sender.canShareFiles(all)) return navigator.share({ files: all }).then(function () { toast('「' + all.length + '枚の画像を保存」を選ぶと写真に入ります'); }, function () {});
       if (Sender.canShareFile(file)) return navigator.share({ files: [file] }).then(function () { toast('「画像を保存」を選ぶと写真に入ります'); }, function () {});
       var a = document.createElement('a'); a.href = png.url; a.download = png.name; document.body.appendChild(a); a.click(); a.remove();
       toast('保存できない時は、上の画像を長押しで保存してください');
@@ -1152,7 +1365,6 @@
   });
 
   // ===== 今日の出勤を直す（人を足す・外す・時間・名前。その日の投稿だけ） =====
-  var fx = null; // 開いている直しの対象 {mode: 'edit'|'add'|'editAdded', orig, id}
   function tLabel(t) { var m = /^(\d{1,2}):(\d{2})$/.exec(t || ''); if (!m) return t === 'OPEN' ? 'OPEN（開店から）' : t === 'LAST' ? 'LAST（閉店まで）' : (t || ''); var h = Number(m[1]); return (h >= 24 ? '翌' + (h - 24) : h) + ':' + m[2]; }
   function tRange(a, b) { return tLabel(a).replace(/（.*）/, '') + '〜' + tLabel(b).replace(/（.*）/, ''); }
   function tShort(t) { return t === 'OPEN' ? '開店' : t === 'LAST' ? '閉店' : tLabel(t); }
@@ -1165,7 +1377,6 @@
     if (cur && opts.indexOf(cur) < 0) opts.splice(1, 0, cur);
     sel.innerHTML = opts.map(function (t) { return '<option value="' + t + '"' + (t === cur ? ' selected' : '') + '>' + (short ? tShort(t) : tLabel(t)) + '<\/option>'; }).join('');
   }
-  function fxFoot(msg, err, busy) { $('fxFoot').innerHTML = (busy ? '<span class="spin" aria-hidden="true"><\/span> ' : '') + esc(msg || ''); $('fxFoot').className = 'foot' + (err ? ' err' : ''); }
   // 今日の営業時間（その日だけ変えられる。開店より前の出勤は、投稿では開店の時刻から。2026-12-04 オーナー）
   function hm(t) { var x = /^(\d{1,2}):(\d{2})$/.exec(t || ''); return x ? Number(x[1]) + ':' + x[2] : ''; }
   function timeOpts(sel, from, to, cur) {
@@ -1220,91 +1431,16 @@
     sendEvent(v || (state.day.eventInfo || {}).db ? v : null); // イベント表に無い日に空にした時は「イベント表どおり」と同じ
   });
   $('hClose').onchange = function () { sendHours($('hOpen').value, this.value); };
-  function renderFix() {
-    var ul = $('fxList'); ul.innerHTML = '';
-    var rows = (state.day.roster || []).slice().sort(function (a, b) { return XPB.toMin(a.start) - XPB.toMin(b.start); });
-    rows.forEach(function (r) {
-      var li = document.createElement('li'), b = document.createElement('button');
-      li.className = 'sw'; b.className = 'front';
-      var acts = document.createElement('div'); acts.className = 'acts';
-      var del = document.createElement('button'); del.className = 'del'; del.textContent = r.added ? '消す' : '外す';
-      del.onclick = function () { li._close && li._close(); sendFix(r.added ? { type: 'delAdded', id: r.added } : { type: 'remove', orig: r.orig }, r.name + (r.added ? 'を消しました' : 'を今日は外しました')); };
-      acts.appendChild(del);
-      b.innerHTML = '<span>' + esc(r.name) + (r.added ? '<span class="tg">足した<\/span>' : r.fixed ? '<span class="tg">直した<\/span>' : '') + '<span class="tm">' + esc(tRange(r.start, r.end)) + (r.fixed && r.orig !== r.name ? '（シフト表では ' + esc(r.orig) + '）' : '') + (preOpen(r) ? '（投稿は開店の ' + esc(tLabel(state.day.open.time)) + ' から）' : '') + '<\/span><\/span>'
-        + '<svg class="chev" width="9" height="15" viewBox="0 0 10 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 2l6 6-6 6"/><\/svg>';
-      li.appendChild(acts);
-      b.onclick = function () { openFixForm(r.added ? { mode: 'editAdded', id: r.added, name: r.name, start: r.start, end: r.end } : { mode: 'edit', orig: r.orig, name: r.name, start: r.start, end: r.end, fixed: r.fixed }); };
-      li.appendChild(b); ul.appendChild(li); swipeRow(li, b, acts);
-    });
-    (state.day.removed || []).forEach(function (r) {
-      var li = document.createElement('li'); li.className = 'gone';
-      var b = document.createElement('button'); b.innerHTML = esc(r.name) + '<span class="tm">今日は外しています<\/span>'; b.disabled = true;
-      var back = document.createElement('button'); back.className = 'back'; back.textContent = '戻す';
-      back.onclick = function () { sendFix({ type: 'restore', orig: r.orig }, r.name + 'を戻しました'); };
-      li.appendChild(b); li.appendChild(back); ul.appendChild(li);
-    });
-    if (!rows.length && !(state.day.removed || []).length) ul.innerHTML = '<li><button disabled>今日のシフトに名前が無い<\/button><\/li>';
-  }
-  function preOpen(r) {
-    var o = state.day.open || {}, op = XPB.toMin(o.time), s = XPB.toMin(r.start), e = XPB.toMin(r.end);
-    return /^\d{1,2}:\d{2}$/.test(r.start || '') && !isNaN(op) && s < op && (o.manual || op - s < 180) && e > op;
-  }
-  function openFix() {
-    if (tour) return;
-    fx = null; $('fxForm').hidden = true; $('fxListView').hidden = false; $('fxTitle').textContent = '今日の出勤を直す'; fxFoot(''); fxBar(false);
-    renderFix();
-    $('fsheet').classList.add('show'); $('fsheet').setAttribute('aria-hidden', 'false');
-  }
-  function closeFix() { $('fsheet').classList.remove('show'); $('fsheet').setAttribute('aria-hidden', 'true'); fx = null; }
-  function openFixForm(o) {
-    fx = o;
-    $('fxTitle').textContent = o.mode === 'add' ? '人を足す' : o.name + 'を直す';
-    $('fx-name').value = o.name || '';
-    fillTimes($('fx-start'), o.start || '19:00'); fillTimes($('fx-end'), o.end || '24:00');
-    $('fx-staffRow').hidden = o.mode !== 'add'; $('fx-staff').value = '';
-    $('fxRemove').textContent = o.mode === 'edit' ? '今日は外す' : 'この人を消す';
-    $('fxRemove').hidden = o.mode === 'add';
-    $('fxRestore').hidden = !(o.mode === 'edit' && o.fixed);
-    $('fxListView').hidden = true; $('fxForm').hidden = false; fxFoot(''); fxBar(true);
-    if (o.mode === 'add') setTimeout(function () { $('fx-name').focus(); }, 300);
-  }
-  function fxBar(form) { $('fxBack').hidden = !form; $('fxSave').hidden = !form; $('fxDone').hidden = form; }
-  function backToList() { fx = null; $('fxForm').hidden = true; $('fxListView').hidden = false; $('fxTitle').textContent = '今日の出勤を直す'; fxBar(false); renderFix(); }
-  function sendFix(op, okMsg) {
-    fxFoot('保存しています', false, true);
-    ['fxSave', 'fxRemove', 'fxRestore'].forEach(function (id) { $(id).disabled = true; });
-    pending('出勤を入れています');
+  /** 今日の出勤を足す・消す・戻す（今日の投稿だけ。店のシフト表は変えない）。返事が来るまで画像の上にくるくる */
+  function fixOp(op, okMsg) {
+    pending('出勤を入れています'); draw();
     return run('apiFix', BOOT.shop, BOOT.key, op).then(function (d) {
-      pendingEnd(); setDay(d); draw(); backToList(); fxFoot(okMsg + '（画像と文に入りました）');
-    }).catch(function (e) { pendingEnd(); draw(); fxFoot(e.message, true); })
-      .finally(function () { ['fxSave', 'fxRemove', 'fxRestore'].forEach(function (id) { $(id).disabled = false; }); });
+      pendingEnd(); setDay(d); draw(); toast(okMsg + '（画像と文に入りました）'); return true;
+    }).catch(function (e) { pendingEnd(); draw(); toast('直せませんでした：' + e.message); return false; });
   }
-  $('fixBtn').onclick = openFix;
-  $('fxClose').onclick = closeFix; $('fxDone').onclick = closeFix;
-  $('fsheet').addEventListener('click', function (e) { if (e.target === this) closeFix(); });
-  if (window.visualViewport) visualViewport.addEventListener('resize', function () { $('fsheet').style.height = visualViewport.height + 'px'; $('fsheet').style.top = visualViewport.offsetTop + 'px'; });
-  $('fxAdd').onclick = function () { openFixForm({ mode: 'add' }); };
-  $('fxBack').onclick = backToList;
-  $('fx-name').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); this.blur(); } });
-  $('fx-staff').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); this.blur(); } });
-  $('fx-name').addEventListener('focus', function () { var el = this; setTimeout(function () { el.scrollIntoView({ block: 'center' }); }, 300); });
-  $('fxSave').onclick = function () {
-    if (!fx) return;
-    var name = $('fx-name').value.trim(), st = $('fx-start').value, en = $('fx-end').value;
-    if (!name) { fxFoot('名前を入れてください', true); return; }
-    if (fx.mode === 'add') sendFix({ type: 'add', name: name, start: st, end: en, staffId: $('fx-staff').value.trim() }, name + 'を足しました');
-    else if (fx.mode === 'editAdded') sendFix({ type: 'editAdded', id: fx.id, name: name, start: st, end: en }, name + 'を直しました');
-    else sendFix({ type: 'edit', orig: fx.orig, name: name, start: st, end: en }, name + 'を直しました');
-  };
-  $('fxRemove').onclick = function () {
-    if (!fx) return;
-    if (fx.mode === 'edit') sendFix({ type: 'remove', orig: fx.orig }, fx.name + 'を今日は外しました');
-    else sendFix({ type: 'delAdded', id: fx.id }, fx.name + 'を消しました');
-  };
-  $('fxRestore').onclick = function () { if (fx) sendFix({ type: 'restore', orig: fx.orig }, 'シフト表の通りに戻しました'); };
 
   // ===== iOS のシート：つまみや上の帯を下へ引くと閉じる =====
-  [['sheet', closeSheet], ['psheet', closePerson], ['fsheet', closeFix]].forEach(function (x) {
+  [['sheet', closeSheet], ['psheet', closePerson]].forEach(function (x) {
     var wrap = $(x[0]), sh = wrap.querySelector('.sheet'), top = wrap.querySelector('.sh-top'), y0 = null, dy = 0;
     if (!top) return;
     top.addEventListener('pointerdown', function (e) { if (e.target.closest('button')) return; y0 = e.clientY; dy = 0; top.setPointerCapture(e.pointerId); sh.style.transition = 'none'; });
@@ -1340,22 +1476,29 @@
   var TOURS = [
     { title: '今日の出勤を X に出す', hint: '文と画像は自動。押すだけ', steps: [
       ['todo', 'まだ出していない投稿がここに出ます。0件になれば今日の分は終わりです。'],
-      ['seg', '開店前と夜の2回あります。押して切り替えます。'],
+      ['seg', '開店前・夜・閉店後の3回あります。押して切り替えます。赤い点が「まだ」、緑の印が「済み」です。'],
       ['preview', 'シフトから画像と文が自動でできています。名前と時間は開くたびにシフトから読み直します。'],
-      ['post', '下の画像と文で良ければ「X に投稿」を押して、出てきた画面で X を選びます。X で「ポスト」を押せば完了です。直したい時は下へスクロールして直します（下にも「X に投稿」が出ます）。'],
-      ['posted', '出し終わると時刻が付きます。間違えた時は「取り消す」。'],
+      ['post', '良ければ「X に投稿」を押して、出てきた画面で X を選びます。X で「ポスト」を押せば完了です。「X に投稿」はいつもこの場所にあります。'],
+      ['people', '載せる人・書き出し・営業時間は、ここで直します（iPad の横では右側、スマホでは下）。'],
+      ['seg', '出し終わると、上の回の札に時刻と緑の印が付きます。間違えた時は「X に投稿」の上の「取り消す」。'],
     ] },
     { title: 'うまく出ない時', hint: '画像だけ・文だけになった時', steps: [
       ['post', '文はいつも先にコピーしてあります。X で文が空なら、入力欄を長押しして貼り付けます。'],
-      ['spare', '画像が付かない時は「画像を保存」で写真に入れて、X で写真を選びます。'],
+      ['spare', '画像が付かない時は「画像保存」で写真に入れて、X で写真を選びます。文が付かない時は「文コピー」。'],
       ['reload', 'シフトを直した後は「読み直す」で新しい内容になります。'],
     ] },
-    { title: '載せる人を外す', hint: '店長など、出したくない人がいる時', steps: [
-      ['people', '名前の左の丸を押すと、この回だけ外せます。もう一度押すと戻ります。'],
-      ['preview', '外すと画像と文がすぐに作り直されます。いつも外す人は、店の設定シートの「載せない名前」に書きます（本部に頼む）。'],
+    { title: '写真を足す（2枚目から）', hint: 'イベントの告知・料理・店内の写真も一緒に出したい時', steps: [
+      ['extras', '画像を横にめくった一番右の「写真を足す」で、iPad・スマホの写真を選びます。一度に何枚でも選べます。1枚目の出勤の画像と合わせて20枚まで付けられます。'],
+      ['extras', '足した写真は右上の × で外せます。足した写真はこの端末の中だけで、店のほかの人の画面には出ません。この回（開店前・夜・閉店後）だけに付きます。'],
+      ['post', '「X に投稿」で、出勤の画像と足した写真がまとめて X に渡ります。X のタイムラインには1枚目（出勤の画像）が出て、2枚目からは横にめくって見られます。'],
+    ] },
+    { title: '人を足す・消す', hint: '急に来た人・今日は休みの人・載せたくない人', steps: [
+      ['people', '右の × を押すと「消しますか？」と聞かれます。「消す」で今日の投稿から消えます。名前を左にスワイプしても消せます。'],
+      ['add', '一番下の「人を足す」で、名前と時間を入れて「足す」。すぐ画像と文に入ります。'],
+      ['people', '消した人は一覧の下に出て、「戻す」で戻せます。直すのは今日の投稿だけで、シフト表は変わりません。いつも載せない人は、店の設定シートの「載せない名前」に書きます（本部に頼む）。'],
     ] },
     { title: '写真・X の ID を足す', hint: '頭文字だけの人・@ が付かない人・出張の人', steps: [
-      ['people', 'X の ID が無い人は、名前の下に「＋ X の ID」と出ます。押すとその場で打てます。一度入れれば明日からも付きます。'],
+      ['people', 'X の ID が無い人は、名前の下に黄色で「＋ X の ID」と出ます。押すとその場で打てます。一度入れれば明日からも付きます。'],
       ['people', '写真が無い人は、写真の所に「＋」が出ます。写真を押すと、その人の写真の画面が開きます。'],
       ['people', '写真の画面の下でスタッフ番号（例 514001）を入れると、全店の名簿から写真と X の ID を自動で取ります。ほかの店から来た人に便利です。'],
       ['people', '「今日だけの写真」でスマホの写真から選べます。初めての時、iPhone が「写真」を使ってよいか聞いてきたら「許可」を押します。'],
@@ -1363,12 +1506,12 @@
     ] },
     { title: '急な出勤・時間の変更を直す', hint: '人が増えた・減った・時間や名前が違う時', steps: [
       ['people', '名前を押すと、その場で名前を直せます。時間を押すと、出勤と退勤の時刻を選べます。'],
-      ['fix', '急に来た人を足す・今日は休みの人を外す時は「人を足す・外す」から。'],
+      ['add', '急に来た人は一番下の「人を足す」から。今日は休みの人は、右の × で消します。'],
       ['preview', '直すとすぐ画像と文に入ります。直すのは今日の投稿だけで、店のシフト表は変わりません。'],
     ] },
     { title: '今日の営業時間を変える', hint: '昼営業の日など。開店前の準備の時間は投稿に載りません', steps: [
       ['hours', 'ふだんは店舗マスタの営業時間です。開店より前の出勤（準備の時間）は、投稿では開店の時刻から載せます。'],
-      ['hours', '昼から開ける日などは、ここで開店と閉店の時刻を選びます。選ぶとすぐ画像と文に入ります。'],
+      ['hours', '昼から開ける日などは、「今日のこと」の営業時間で開店と閉店の時刻を選びます。選ぶとすぐ画像と文に入ります。'],
       ['preview', '変えるのはその日だけ。次の日は店舗マスタどおりに戻ります。'],
     ] },
     { title: '今日のイベント名を直す', hint: 'イベント表と違う・急にイベントをやる日', steps: [
@@ -1377,7 +1520,7 @@
     ] },
     { title: '閉店後のお礼を出す', hint: '本日もご来店ありがとうございました＋出勤メンバー', steps: [
       ['thanks', '「閉店後」は、お礼と、日付を超えた次の営業日の出勤メンバーの投稿です（12/4 の閉店後なら 12/5 の人）。閉店の1時間前からは、開くと最初にこれが出ます。'],
-      ['words', 'お礼の言葉は「文の言葉」の「閉店後の書き出し」で変えられます。空なら「本日もご来店ありがとうございました！」。'],
+      ['opener', '「閉店後」を選ぶと、ここが「閉店後の書き出し」になります。お礼の言葉を変えられます。空なら「本日もご来店ありがとうございました！」。'],
       ['post', '「X に投稿」で出します。12/4 の分は次の日の朝9時まで出ています（9時に次の日へ切り替わる）。その間はいつ開いても閉店後は 12/5 の人です。'],
     ] },
     { title: '今日の写真を変える', hint: '今日だけ別の写真にしたい時', steps: [
@@ -1390,13 +1533,13 @@
       ['text', '文はそのまま押して直せます。直した文はその日のその回だけ使われ、自動で保存されます。'],
       ['text', '名前を外した時やシフトを直した時は、文は自動で変わりません。「元の文に戻す」で作り直します。'],
     ] },
-    { title: '文の言葉を変える', hint: '見出し・一番上・一番下の言葉と、夜に載せる人', steps: [
-      ['words', '見出し（日付と店名の行）と、文の一番上（書き出し）・一番下（締めの一言）に付ける言葉です。【日付】【店名】は毎日の値になります。書き出しは開店前と夜で別々に書けます。'],
-      ['preview', '打つとすぐ上の文に入ります。書き終わると自動で保存され、明日からもこの言葉が付きます。'],
-      ['cut', '夜の投稿に載せる人を、何時より後まで居る人にするかを選べます。'],
+    { title: '文の言葉を変える', hint: '書き出し・見出し・締めの一言と、夜に載せる人', steps: [
+      ['opener', '選んでいる回（開店前・夜・閉店後）の書き出しだけがここに出ます。文の一番上に付く言葉です。夜の回を選んでいる時は、夜に載せる人（何時より後まで居る人）もここで選べます。'],
+      ['words', '見出し（日付と店名の行）と締めの一言（文の一番下）は、3回とも同じです。【日付】【店名】は毎日の値になります。'],
+      ['preview', '打つとすぐ文に入ります。書き終わると自動で保存され、明日からもこの言葉が付きます。'],
     ] },
     { title: '画像の背景を変える', hint: '店の写真やイベントの画像を背景にしたい時', steps: [
-      ['bg', '「背景の画像を選ぶ」で、iPad の写真から1枚選びます。縦長に合わせて真ん中を使い、上の画像にすぐ入ります。'],
+      ['bg', '「画像の背景を選ぶ」で、iPad の写真から1枚選びます。縦長に合わせて真ん中を使い、上の画像にすぐ入ります。'],
       ['bg', '文字が読めるよう、背景の上に薄い面を重ねます。明日からもこの背景です。「ブランドの色に戻す」で元に戻ります。'],
     ] },
   ];
@@ -1446,6 +1589,8 @@
   }
   function endTour() { if (!tour) return; tour.hole.remove(); tour.tip.remove(); tour = null; }
 
+  // 下の帯の高さ（「取り消す」が出ると高くなる）に、知らせと下の余白を合わせる
+  if (window.ResizeObserver) new ResizeObserver(function () { document.documentElement.style.setProperty('--bar-h', $('bar').offsetHeight + 'px'); }).observe($('bar'));
   // ===== 始める =====
   // 画像（投稿の画像・背景・写真）を全部読み終えるまで、読み込み中の画面のまま（2026-12-04 オーナー「画像を読み込み終わるまで画面を表示させないで」）
   function start(day) {
@@ -1465,7 +1610,7 @@
     showBg();
     var shown = false, show = function () {
       if (shown) return; shown = true;
-      $('boot').hidden = true; $('app').hidden = false; floatSync();
+      $('boot').hidden = true; $('app').hidden = false; fitText(); // 隠れている間は文の高さが測れないので、出してから合わせる
       // もう1つの回の画像も先に作っておく（切り替えた時に待たない）
       setTimeout(function () { var keep = state.slot; state.slot = keep === 'open' ? 'late' : 'open'; var q = effective(); state.slot = keep; if (q.members.length) renderPng(q).catch(function () {}); }, 400);
     };
