@@ -478,7 +478,7 @@
   // GAS の画面：サーバーが今日の分を入れて渡す。GitHub Pages の画面：URL の # の後ろ（s＝店番号・k＝店の鍵）から読んで、API で取りに行く
   var BOOT = (function () { var q = new URLSearchParams(location.hash.slice(1)), s = q.get('s') || '', k = q.get('k') || ''; try { if (s && k) localStorage.setItem('xsp_store', JSON.stringify({ s: s, k: k })); else { var o = JSON.parse(localStorage.getItem('xsp_store') || 'null'); if (o && o.s && o.k) { s = o.s; k = o.k; history.replaceState(null, '', '#s=' + encodeURIComponent(s) + '&k=' + encodeURIComponent(k)); } } } catch (e) {} return { shop: s, key: k, day: null }; })();
   var API = 'https://script.google.com/macros/s/AKfycbx4gIHCi_QL_Gw9eV8x8luH9sba9__yHoRrwWKUpr4fJuR4WW78vSp6Moe9qn37evnUtw/exec';
-  var PAGE_VER = '617986781b'; // GitHub Pages の画面の版（tools/build-pages.mjs が入れる）。新しい版が出ていたら開き直す
+  var PAGE_VER = '14f1d00dcd'; // GitHub Pages の画面の版（tools/build-pages.mjs が入れる）。新しい版が出ていたら開き直す
   function checkVer() {
     if (PAGE_VER.indexOf('__') === 0 || (window.google && google.script)) return;
     fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (v) {
@@ -495,7 +495,7 @@
   // 閉店の1時間前を過ぎたか（閉店後のお礼の投稿を出す頃。閉店の時刻はその日の営業時間。無ければ 5:00）
   function closeDue(day) {
     var c = XPB.toMin((day.open || {}).close); if (isNaN(c)) c = 29 * 60;
-    var n = new Date(), m = n.getHours() * 60 + n.getMinutes(); if (n.getHours() < 6) m += 1440;
+    var n = new Date(), m = n.getHours() * 60 + n.getMinutes(); if (n.getHours() < 9) m += 1440; // 朝9時までは前の日の続き（画面の切り替えは朝9時）
     return m >= c - 60;
   }
   function slotOf(day, k) { return day.slots.filter(function (s) { return s.slot === k; })[0]; }
@@ -506,7 +506,7 @@
     // 夜の作成の時刻（17時）を過ぎていて、開店前が出し終わっていれば夜を先に見せる
     var h = new Date().getHours();
     var open = day.slots[0];
-    return (h >= 17 || h < 6) && open.postedAt ? 'late' : 'open';
+    return (h >= 17 || h < 9) && open.postedAt ? 'late' : 'open';
   }
   function cur() { return state.day.slots.filter(function (s) { return s.slot === state.slot; })[0]; }
   // サーバーの今日の分を受け取る：夜の回の写真は開店前と同じ物を名前で写す（サーバーは2回送らない）・前の画像は捨てる
@@ -1337,7 +1337,7 @@
     { title: '閉店後のお礼を出す', hint: '本日もご来店ありがとうございました＋出勤メンバー', steps: [
       ['thanks', '「閉店後」は、お礼と、日付を超えた次の営業日の出勤メンバーの投稿です（12/4 の閉店後なら 12/5 の人）。閉店の1時間前からは、開くと最初にこれが出ます。'],
       ['words', 'お礼の言葉は「文の言葉」の「閉店後の書き出し」で変えられます。空なら「本日もご来店ありがとうございました！」。'],
-      ['post', '「X に投稿」で出します。12/4 の営業日の間（朝6時まで）は、いつ開いても閉店後は 12/5 の人です。'],
+      ['post', '「X に投稿」で出します。12/4 の分は次の日の朝9時まで出ています（9時に次の日へ切り替わる）。その間はいつ開いても閉店後は 12/5 の人です。'],
     ] },
     { title: '今日の写真を変える', hint: '今日だけ別の写真にしたい時', steps: [
       ['people', '写真を押すと、その人の写真が全部出ます。毎日この中から1枚が選ばれます（同じ日は同じ写真）。'],
@@ -1438,8 +1438,8 @@
       $('homeTipClose').onclick = function () { $('homeTip').hidden = true; try { localStorage.setItem('xsp_hometip', 'off'); } catch (e) {} };
     } catch (e) {}
   }
-  // 画面に戻った時：営業日が変わっていたら（朝6時で切り替え）今日の分を読み直す。前の日のまま投稿しない（点検 3）
-  function bizDay() { var t = new Date(Date.now() + 9 * 3600 * 1000 - 6 * 3600 * 1000); return t.toISOString().slice(0, 10); }
+  // 画面に戻った時：画面の日付が変わっていたら（朝9時で切り替え。全店そろえて）今日の分を読み直す。前の日のまま投稿しない（点検 3）
+  function bizDay() { var t = new Date(Date.now() + 9 * 3600 * 1000 - 9 * 3600 * 1000); return t.toISOString().slice(0, 10); }
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden) checkVer();
     if (document.hidden || !state.day || $('reloadBtn').disabled) return;
