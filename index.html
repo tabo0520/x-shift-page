@@ -42,9 +42,13 @@
   .todo.need .mark { background:var(--danger); }
   .todo.done .mark { background:var(--ok); }
   .todo .sub { font-weight:400; color:var(--sub); font-size:15px; }
+  .todo.yday .mark { background:var(--link); }
+  .todo > span:nth-child(2) { flex:1; }
+  .todo button { flex:none; min-height:44px; color:var(--link); font-weight:600; font-size:15px; }
+  .ydlink { display:flex; width:100%; align-items:center; justify-content:space-between; min-height:48px; padding:0 16px; margin:-8px 0 16px; background:var(--card); border-radius:var(--r-card); color:var(--link); font-weight:600; font-size:15px; text-align:left; }
 
   /* 回の切り替え（iOS のセグメント） */
-  .seg { display:grid; grid-template-columns:1fr 1fr; background:var(--fill); border-radius:9px; padding:2px; margin-bottom:16px; }
+  .seg { display:grid; grid-template-columns:repeat(3, 1fr); background:var(--fill); border-radius:9px; padding:2px; margin-bottom:16px; }
   .seg button { min-height:40px; border-radius:7px; font-size:15px; font-weight:600; display:flex; align-items:center; justify-content:center; gap:6px; color:var(--ink); }
   .seg button[aria-selected="true"] { background:var(--seg-on); box-shadow:0 1px 3px rgba(0,0,0,.12); }
   .seg .st { width:16px; height:16px; border-radius:8px; display:inline-grid; place-items:center; font-size:10px; color:#fff; }
@@ -298,10 +302,12 @@
   <div class="hometip" id="homeTip" hidden><b>ホーム画面に置くと、次からアイコン1つで開けます</b><ol><li>Safari で開く（X やインスタの中で開いた時は、右上か右下の「…」から「Safari で開く」）</li><li>上の共有ボタン（四角に上向きの矢印）から「ホーム画面に追加」</li></ol><button id="homeTipClose">閉じる</button></div>
   <div id="errBox"></div>
   <div class="todo" id="todo" data-tour="todo"></div>
+  <button class="ydlink" id="ydOpen" hidden></button>
 
   <div class="seg" role="tablist" data-tour="seg">
     <button role="tab" id="tab-open" data-slot="open"></button>
     <button role="tab" id="tab-late" data-slot="late"></button>
+    <button role="tab" id="tab-thanks" data-slot="thanks" data-tour="thanks"></button>
   </div>
 
   <div class="actions">
@@ -348,6 +354,7 @@
       <label class="field"><span>見出し（【日付】【店名】は毎日の値になる）</span><input id="w-head" maxlength="60" placeholder="【日付】 【店名】" enterkeyhint="next" autocomplete="off"></label>
       <label class="field"><span>開店前の書き出し（文の一番上）</span><input id="w-open" maxlength="60" placeholder="なし" enterkeyhint="next" autocomplete="off"></label>
       <label class="field"><span>夜の書き出し（文の一番上）</span><input id="w-late" maxlength="60" placeholder="なし（例 まだ間に合います）" enterkeyhint="next" autocomplete="off"></label>
+      <label class="field"><span>閉店後の書き出し（お礼。空ならこの言葉）</span><input id="w-thanks" maxlength="60" placeholder="本日もご来店ありがとうございました！" enterkeyhint="next" autocomplete="off"></label>
       <label class="field"><span>締めの一言（文の一番下）</span><input id="w-closer" maxlength="60" placeholder="なし" enterkeyhint="done" autocomplete="off"></label>
       <label class="field" data-tour="cut"><span>夜の投稿に載せる人</span><select id="w-cut"></select></label>
     </div>
@@ -441,16 +448,26 @@
   // 動かない時に、原因を画面の上に出す（失敗の画面）
   window.onerror = function (m, f, l, c) { var b = document.getElementById('errBox'); if (b) b.innerHTML = '<div class="err"><b>画面の不具合<\/b><br>' + String(m).replace(/[<]/g, '&lt;') + '（' + l + ':' + c + '）<\/div>'; };
 </script>
-<script src="post_build.js?v=7785bdff8a"></script>
+<script src="post_build.js?v=4cdeb6685f"></script>
 <script>
 (function () {
   // GAS の画面：サーバーが今日の分を入れて渡す。GitHub Pages の画面：URL の # の後ろ（s＝店番号・k＝店の鍵）から読んで、API で取りに行く
   var BOOT = (function () { var q = new URLSearchParams(location.hash.slice(1)), s = q.get('s') || '', k = q.get('k') || ''; try { if (s && k) localStorage.setItem('xsp_store', JSON.stringify({ s: s, k: k })); else { var o = JSON.parse(localStorage.getItem('xsp_store') || 'null'); if (o && o.s && o.k) { s = o.s; k = o.k; history.replaceState(null, '', '#s=' + encodeURIComponent(s) + '&k=' + encodeURIComponent(k)); } } } catch (e) {} return { shop: s, key: k, day: null }; })();
   var API = 'https://script.google.com/macros/s/AKfycbx4gIHCi_QL_Gw9eV8x8luH9sba9__yHoRrwWKUpr4fJuR4WW78vSp6Moe9qn37evnUtw/exec'; // GitHub Pages の画面の時だけ使う（tools/build-pages.mjs が GAS の /exec を入れる）
-  var state = { day: null, slot: 'open', off: { open: {}, late: {} }, png: {}, tpl: null, busy: false };
+  var state = { day: null, slot: 'open', off: { open: {}, late: {}, thanks: {} }, png: {}, tpl: null, busy: false };
   var $ = function (id) { return document.getElementById(id); };
 
+  // 閉店の1時間前を過ぎたか（閉店後のお礼の投稿を出す頃。閉店の時刻はその日の営業時間。無ければ 5:00）
+  function closeDue(day) {
+    var c = XPB.toMin((day.open || {}).close); if (isNaN(c)) c = 29 * 60;
+    var n = new Date(), m = n.getHours() * 60 + n.getMinutes(); if (n.getHours() < 6) m += 1440;
+    return m >= c - 60;
+  }
+  function slotOf(day, k) { return day.slots.filter(function (s) { return s.slot === k; })[0]; }
   function pickSlot(day) {
+    if (state.yday) return 'thanks';
+    var th = slotOf(day, 'thanks');
+    if (th && closeDue(day) && !th.postedAt) return 'thanks';
     // 夜の作成の時刻（17時）を過ぎていて、開店前が出し終わっていれば夜を先に見せる
     var h = new Date().getHours();
     var open = day.slots[0];
@@ -458,12 +475,12 @@
   }
   function cur() { return state.day.slots.filter(function (s) { return s.slot === state.slot; })[0]; }
   // サーバーの今日の分を受け取る：夜の回の写真は開店前と同じ物を名前で写す（サーバーは2回送らない）・前の画像は捨てる
-  function setDay(d) {
+  function setDay(d, noStore) {
     var map = {};
     d.slots[0].members.forEach(function (m) { map[m.name] = m.photo; });
     d.slots.forEach(function (s) { s.members.forEach(function (m) { if (m.photoSame && !m.photo) m.photo = map[m.name] || ''; }); });
     state.day = d; resetPng(); state.loadedAt = Date.now();
-    try { localStorage.setItem('xsp_day_' + BOOT.shop, JSON.stringify(d)); } catch (e) { } // 次に開いた時、すぐ出すため
+    if (!noStore && !state.yday) { try { localStorage.setItem('xsp_day_' + BOOT.shop, JSON.stringify(d)); } catch (e) { } } // 次に開いた時、すぐ出すため（昨日の分は残さない）
   }
   function resetPng() { state.png = {}; state.gen = (state.gen || 0) + 1; }
 
@@ -544,17 +561,27 @@
     var d = state.day, p = effective();
     $('date').innerHTML = fmtDate(d.date) + (d.stage === 'test' ? '<span class="stage">テスト中<\/span>' : '');
     $('shop').textContent = d.shopName;
-    var left = d.slots.filter(function (s) { return !s.postedAt; }).length;
+    var due = d.slots.filter(function (s) { return s.slot !== 'thanks' || closeDue(d); }); // 閉店後の分は閉店の1時間前から数える
+    var left = due.filter(function (s) { return !s.postedAt; }).length;
     var todo = $('todo');
     todo.className = 'todo ' + (left ? 'need' : 'done');
     todo.innerHTML = left
-      ? '<span class="mark">!<\/span><span>まだ出していない投稿 ' + left + '件<br><span class="sub">' + d.slots.filter(function (s) { return !s.postedAt; }).map(function (s) { return XPB.SLOT_LABEL[s.slot]; }).join('・') + 'の分<\/span><\/span>'
-      : '<span class="mark">✓<\/span><span>今日の分は全部出しました<\/span>';
-    ['open', 'late'].forEach(function (slot) {
+      ? '<span class="mark">!<\/span><span>まだ出していない投稿 ' + left + '件<br><span class="sub">' + due.filter(function (s) { return !s.postedAt; }).map(function (s) { return XPB.SLOT_LABEL[s.slot]; }).join('・') + 'の分<\/span><\/span>'
+      : '<span class="mark">✓<\/span><span>' + (due.length < d.slots.length ? '今出す分は全部出しました' : '今日の分は全部出しました') + '<\/span>';
+    if (state.yday) {
+      todo.className = 'todo yday';
+      todo.innerHTML = '<span class="mark">◀<\/span><span>昨日 ' + esc(fmtDate(d.date).replace(' の投稿', '')) + ' の分を見ています<br><span class="sub">閉店後のお礼を出したら「今日に戻る」<\/span><\/span><button id="ydBack">今日に戻る<\/button>';
+      $('ydBack').onclick = closeYday;
+    }
+    var hr = new Date().getHours();
+    $('ydOpen').hidden = !!state.yday || hr < 6 || hr >= 12 || !BOOT.key; // 朝6〜12時：6時より後に閉めた店が、昨日の閉店後の分を出せるように
+    if (!$('ydOpen').hidden) $('ydOpen').innerHTML = '昨日 ' + esc(fmtDate(prevYmd(d.date)).replace(' の投稿', '')) + ' の閉店後の投稿を出す<span aria-hidden="true">›<\/span>';
+    document.querySelector('.hours').hidden = !!state.yday; $('fixBtn').hidden = !!state.yday; // 昨日の分は直さない（出すだけ）
+    ['open', 'late', 'thanks'].forEach(function (slot) {
       var s = d.slots.filter(function (x) { return x.slot === slot; })[0];
       var b = $('tab-' + slot);
       b.setAttribute('aria-selected', String(slot === state.slot));
-      var label = slot === 'open' ? '開店前' : '夜（' + XPB.publicTime(d.lateFrom) + '〜）';
+      var label = slot === 'open' ? '開店前' : slot === 'thanks' ? '閉店後' : '夜 ' + XPB.publicTime(d.lateFrom) + '〜';
       b.innerHTML = '<span class="st ' + (s.postedAt ? 'done' : 'need') + '" aria-hidden="true">' + (s.postedAt ? '✓' : '') + '<\/span>' + label + '<span class="sr" style="position:absolute;left:-9999px">' + (s.postedAt ? ' 投稿済み' : ' まだ') + '<\/span>';
     });
     drawText(p);
@@ -562,8 +589,8 @@
     drawHours(d);
     // 載せる人（iOS の選ぶ一覧）
     var all = cur().members, off = state.off[state.slot], ul = $('plist');
-    $('peopleH').textContent = (state.slot === 'open' ? '開店前' : '夜') + 'に載せる人（' + all.filter(function (m) { return !off[m.name]; }).length + '人）';
-    ul.innerHTML = all.length ? '' : '<li class="empty">' + esc(d.note || (state.slot === 'late' ? XPB.publicTime(d.lateFrom) + 'より後まで居る人がいない' : '今日のシフトに名前が無い')) + '<\/li>';
+    $('peopleH').textContent = XPB.SLOT_LABEL[state.slot] + 'に載せる人（' + all.filter(function (m) { return !off[m.name]; }).length + '人）';
+    ul.innerHTML = all.length ? '' : '<li class="empty">' + esc(d.note || (state.slot === 'late' ? XPB.publicTime(d.lateFrom) + 'より後まで居る人がいない' : state.slot === 'thanks' ? 'この日のシフトに名前が無い' : '今日のシフトに名前が無い')) + '<\/li>';
     all.forEach(function (m) {
       var on = !off[m.name], li = document.createElement('li'); li.className = on ? 'on' : 'off';
       var warn = [!m.photo ? '写真なし' : '', !m.xId ? 'X の ID なし' : ''].filter(Boolean).join('・');
@@ -645,9 +672,9 @@
   };
 
   // ===== 文の言葉（店の設定シートに保存。ツアーの中では保存しない） =====
-  var WORDS = [['w-head', 'headline'], ['w-open', 'open'], ['w-late', 'late'], ['w-closer', 'closer']];
+  var WORDS = [['w-head', 'headline'], ['w-open', 'open'], ['w-late', 'late'], ['w-thanks', 'thanks'], ['w-closer', 'closer']];
   function fillWords() {
-    var w = state.day.texts || { open: '', late: '', closer: '', headline: '' };
+    var w = state.day.texts || { open: '', late: '', thanks: '', closer: '', headline: '' };
     WORDS.forEach(function (x) { $(x[0]).value = x[1] === 'headline' ? (w.headline || XPB.DEFAULT_HEADLINE) : (w[x[1]] || ''); });
     var sel = $('w-cut'), cut = state.day.lateFrom || XPB.DEFAULT_LATE_FROM, opts = [];
     for (var m = 19 * 60; m <= 26 * 60; m += 30) opts.push(Math.floor(m / 60) + ':' + (m % 60 ? '30' : '00'));
@@ -661,7 +688,7 @@
     pending('文を作り直しています');
     return run('apiSaveText', BOOT.shop, BOOT.key, patch).then(function (d) {
       pendingEnd();
-      if (d) { setDay(d); draw(); fillWords(); }
+      if (d && !state.yday) { setDay(d); draw(); fillWords(); } else draw(); // 昨日の分を見ている時は、今日の分に入れ替えない
       wordsFoot('保存しました');
       setTimeout(function () { wordsFoot(''); }, 2500);
     }).catch(function (e) { pendingEnd(); draw(); wordsFoot(''); toast('保存できませんでした：' + e.message); });
@@ -670,9 +697,9 @@
     var el = $(x[0]), saved = null;
     el.addEventListener('focus', function () { saved = el.value; setTimeout(function () { el.scrollIntoView({ block: 'center' }); }, 300); });
     el.addEventListener('input', function () {
-      if (!state.day.texts) state.day.texts = { open: '', late: '', closer: '' };
+      if (!state.day.texts) state.day.texts = { open: '', late: '', thanks: '', closer: '' };
       state.day.texts[x[1]] = el.value.trim();
-      if ((x[1] === 'open' || x[1] === 'late') && x[1] !== state.slot) { state.slot = x[1]; draw(); } else drawText(effective());
+      if ((x[1] === 'open' || x[1] === 'late' || x[1] === 'thanks') && x[1] !== state.slot) { state.slot = x[1]; draw(); } else drawText(effective());
     });
     el.addEventListener('keydown', function (e) {
       if (e.key !== 'Enter' || e.isComposing) return; // 変換の確定の Enter は使わない
@@ -741,6 +768,25 @@
   // ===== 押した時 =====
   $('tab-open').onclick = function () { state.slot = 'open'; draw(); };
   $('tab-late').onclick = function () { state.slot = 'late'; draw(); };
+  $('tab-thanks').onclick = function () { state.slot = 'thanks'; draw(); };
+  // 昨日の分（閉店後のお礼だけ出す）。今日の分は取っておき、「今日に戻る」で戻す
+  function prevYmd(ymd) { var t = new Date(ymd + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() - 1); return t.toISOString().slice(0, 10); }
+  function openYday() {
+    var y = prevYmd(state.day.date);
+    pending('昨日の分を読んでいます'); $('ydOpen').disabled = true;
+    run('apiDay', BOOT.shop, BOOT.key, false, y).then(function (d) {
+      pendingEnd(); state.today = state.day; state.yday = true;
+      state.off = { open: {}, late: {}, thanks: {} };
+      setDay(d, true); state.slot = 'thanks'; draw(); fillWords(); window.scrollTo(0, 0);
+    }).catch(function (e) { pendingEnd(); draw(); toast('昨日の分を読めませんでした：' + e.message); })
+      .finally(function () { $('ydOpen').disabled = false; });
+  }
+  function closeYday() {
+    state.yday = false; state.off = { open: {}, late: {}, thanks: {} };
+    setDay(state.today || state.day, true); state.today = null; state.slot = pickSlot(state.day); draw(); fillWords();
+    if (state.day.date !== bizDay()) $('reloadBtn').click();
+  }
+  $('ydOpen').onclick = openYday;
 
   $('postBtn').onclick = function () {
     if (state.busy) return;
@@ -771,7 +817,7 @@
 
   $('reloadBtn').onclick = function () {
     $('reloadBtn').disabled = true; $('reloadLabel').innerHTML = '<span class="spin" aria-hidden="true"><\/span> 読んでいます';
-    run('apiDay', BOOT.shop, BOOT.key, true).then(function (d) { setDay(d); showErr(''); draw(); fillWords(); toast('シフトを読み直しました'); })
+    run('apiDay', BOOT.shop, BOOT.key, true, state.yday ? state.day.date : '').then(function (d) { setDay(d, state.yday); showErr(''); draw(); fillWords(); toast('シフトを読み直しました'); })
       .catch(function (e) { showErr(e.message); })
       .finally(function () { $('reloadBtn').disabled = false; $('reloadLabel').textContent = '読み直す'; });
   };
@@ -1168,6 +1214,11 @@
       ['hours', '昼から開ける日などは、ここで開店と閉店の時刻を選びます。選ぶとすぐ画像と文に入ります。'],
       ['preview', '変えるのはその日だけ。次の日は店舗マスタどおりに戻ります。'],
     ] },
+    { title: '閉店後のお礼を出す', hint: '本日もご来店ありがとうございました＋出勤メンバー', steps: [
+      ['thanks', '「閉店後」を押すと、その日に出た全員の名前でお礼の投稿ができます。閉店の1時間前からは、開くと最初にこれが出ます。'],
+      ['words', 'お礼の言葉は「文の言葉」の「閉店後の書き出し」で変えられます。空なら「本日もご来店ありがとうございました！」。'],
+      ['post', '「X に投稿」で出します。朝6時を過ぎてから出す時は、上の「昨日の閉店後の投稿を出す」から開きます。'],
+    ] },
     { title: '今日の写真を変える', hint: '今日だけ別の写真にしたい時', steps: [
       ['people', '名前の右の ⓘ を押すと、その人の写真が全部出ます。毎日この中から1枚が選ばれます（同じ日は同じ写真）。'],
       ['people', '写真を押すと、今日はその写真を使います。右下の印で位置と大きさを直せます。'],
@@ -1270,7 +1321,7 @@
   // 画面に戻った時：営業日が変わっていたら（朝6時で切り替え）今日の分を読み直す。前の日のまま投稿しない（点検 3）
   function bizDay() { var t = new Date(Date.now() + 9 * 3600 * 1000 - 6 * 3600 * 1000); return t.toISOString().slice(0, 10); }
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden || !state.day || $('reloadBtn').disabled) return;
+    if (document.hidden || !state.day || $('reloadBtn').disabled || state.yday) return;
     if (state.day.date !== bizDay() || Date.now() - (state.loadedAt || 0) > 3 * 3600 * 1000) $('reloadBtn').click();
   });
   if (BOOT.day) start(BOOT.day);
