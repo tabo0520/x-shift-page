@@ -134,6 +134,8 @@
   .group { background:var(--card); border-radius:var(--r-md); box-shadow:inset 0 0 0 1px var(--line); overflow:hidden; }
   .foot { font-size:13px; color:var(--sub); margin:8px 16px 0; line-height:1.5; }
   .foot .saving { color:var(--link); }
+  .foot.warn { color:var(--warn); font-weight:600; }
+  .foot.warn span::before { content:'▲ '; }
   .foot.err { color:var(--danger); }
   /* 今日のこと：営業時間・イベント */
   .hrow { display:flex; align-items:center; gap:4px; min-height:56px; padding:4px 8px 4px 16px; }
@@ -427,6 +429,14 @@
       <input type="file" id="phFile" accept="image/*" hidden>
     </section>
 
+    <div class="sec-h" id="dailyH"><h2>日替わり</h2></div>
+    <section data-tour="daily" id="dailyS">
+      <div class="group">
+        <label class="field"><span>今日のメニューの名前</span><input id="dmIn" type="text" maxlength="30" enterkeyhint="done" autocomplete="off" placeholder="なし（例 オムライス）"></label>
+      </div>
+      <p class="foot" id="dmNote"></p>
+    </section>
+
     <div class="sec-h"><h2 id="openerH">開店前の書き出し</h2></div>
     <section data-tour="opener">
       <div class="group">
@@ -511,13 +521,13 @@
   // 動かない時に、原因を画面の上に出す（失敗の画面）
   window.onerror = function (m, f, l, c) { var b = document.getElementById('errBox'); if (b) b.innerHTML = '<div class="err"><b>画面の不具合<\/b><br>' + String(m).replace(/[<]/g, '&lt;') + '（' + l + ':' + c + '）<\/div>'; };
 </script>
-<script src="post_build.js?v=3fc50d496f"></script>
+<script src="post_build.js?v=7428c4a8b2"></script>
 <script>
 (function () {
   // GAS の画面：サーバーが今日の分を入れて渡す。GitHub Pages の画面：URL の # の後ろ（s＝店番号・k＝店の鍵）から読んで、API で取りに行く
   var BOOT = (function () { var q = new URLSearchParams(location.hash.slice(1)), s = q.get('s') || '', k = q.get('k') || ''; try { if (s && k) localStorage.setItem('xsp_store', JSON.stringify({ s: s, k: k })); else { var o = JSON.parse(localStorage.getItem('xsp_store') || 'null'); if (o && o.s && o.k) { s = o.s; k = o.k; history.replaceState(null, '', '#s=' + encodeURIComponent(s) + '&k=' + encodeURIComponent(k)); } } } catch (e) {} return { shop: s, key: k, day: null }; })();
   var API = 'https://script.google.com/macros/s/AKfycbx4gIHCi_QL_Gw9eV8x8luH9sba9__yHoRrwWKUpr4fJuR4WW78vSp6Moe9qn37evnUtw/exec';
-  var PAGE_VER = 'f495f53cc9'; // GitHub Pages の画面の版（tools/build-pages.mjs が入れる）。新しい版が出ていたら開き直す
+  var PAGE_VER = '33a200746e'; // GitHub Pages の画面の版（tools/build-pages.mjs が入れる）。新しい版が出ていたら開き直す
   function checkVer() {
     if (PAGE_VER.indexOf('__') === 0 || (window.google && google.script)) return;
     fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (v) {
@@ -679,7 +689,7 @@
       ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 7v6"/><path d="M12 17h.01"/><\/svg>まだ出していない投稿が ' + left + '件'
       : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/><\/svg>' + (due.length < d.slots.length ? '今出す分は全部出しました' : '今日の分は全部出しました');
     var past = p.date !== d.date; // 閉店後で次の営業日の分を見ている：営業時間と人の直しは今日の分なので隠す（次の日の分は出すだけ）
-    document.querySelector('.hours').hidden = past; $('todayH').hidden = past;
+    document.querySelector('.hours').hidden = past; $('todayH').hidden = past; $('dailyH').hidden = past; $('dailyS').hidden = past;
     ['open', 'late', 'thanks'].forEach(function (slot) {
       var s = d.slots.filter(function (x) { return x.slot === slot; })[0];
       var b = $('tab-' + slot);
@@ -893,6 +903,7 @@
     fitText();
     $('editedRow').hidden = !cur().edited;
     countText(ta.value);
+    drawDaily(state.day, p);
   }
   function fitText() { var ta = $('text'); ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; }
   window.addEventListener('resize', function () { if (state.day) fitText(); }); // iPad を回した時
@@ -1167,6 +1178,7 @@
   $('text').addEventListener('input', function () {
     var v = this.value, auto = effective().auto;
     cur().edited = v.trim() === auto.trim() ? '' : v;
+    drawDaily(state.day, effective());
     fitText(); countText(v); $('editedRow').hidden = !cur().edited;
   });
   $('text').addEventListener('blur', function () {
@@ -1430,6 +1442,34 @@
     if (v === (state.day.event || '')) { this.value = v; return; }
     sendEvent(v || (state.day.eventInfo || {}).db ? v : null); // イベント表に無い日に空にした時は「イベント表どおり」と同じ
   });
+  // ===== 今日の日替わりメニュー（2026-12-23 オーナー）。その日の開店前と夜の文だけ。次の日は空に戻る =====
+  function drawDaily(d, p) {
+    var el = $('dmIn'), n = $('dmNote'), v = d.daily || '';
+    if (document.activeElement !== el) el.value = v;
+    var missing = v && p.slot !== 'thanks' && p.text.indexOf(v) < 0;
+    n.className = 'foot' + (missing ? ' warn' : '');
+    n.innerHTML = '<span>' + (!v ? '入れると、開店前と夜の文に載ります。空なら何も付きません'
+      : !missing ? '開店前と夜の文に載っています。明日は空に戻ります'
+      : p.edited ? '手で直した文を使っているので、日替わりは載っていません。文の下の「元の文に戻す」で載ります'
+      : '出勤の人数が多くて文字数が足りないので、日替わりは載っていません') + '</span>';
+  }
+  function sendDaily(name) {
+    var el = $('dmIn'); el.disabled = true;
+    $('dmNote').className = 'foot'; $('dmNote').innerHTML = '<span>' + SPIN + '日替わりを入れています</span>';
+    pending('日替わりを入れています');
+    return run('apiFix', BOOT.shop, BOOT.key, { type: 'daily', name: name }).then(function (d) {
+      pendingEnd(); setDay(d); draw();
+      toast(name ? '今日の日替わりを「' + d.daily + '」にしました' : '日替わりを文から外しました');
+    }).catch(function (e) { pendingEnd(); toast(e.message); draw(); })
+      .finally(function () { el.disabled = false; draw(); });
+  }
+  $('dmIn').addEventListener('focus', function () { var el = this; setTimeout(function () { el.scrollIntoView({ block: 'center' }); }, 300); });
+  $('dmIn').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); this.blur(); } });
+  $('dmIn').addEventListener('blur', function () {
+    var v = this.value.replace(/\s+/g, ' ').trim();
+    if (v === (state.day.daily || '')) { this.value = v; return; }
+    sendDaily(v);
+  });
   $('hClose').onchange = function () { sendHours($('hOpen').value, this.value); };
   /** 今日の出勤を足す・消す・戻す（今日の投稿だけ。店のシフト表は変えない）。返事が来るまで画像の上にくるくる */
   function fixOp(op, okMsg) {
@@ -1517,6 +1557,10 @@
     { title: '今日のイベント名を直す', hint: 'イベント表と違う・急にイベントをやる日', steps: [
       ['event', 'ふだんはイベント表のイベント名が入っています。押すと直せます。空にすると、今日は画像にイベントを載せません。'],
       ['preview', '直すとすぐ画像に入ります。変えるのは今日の投稿だけで、イベント表は変わりません。'],
+    ] },
+    { title: '今日の日替わりを載せる', hint: '開店前と夜の文にメニューの名前を出す', steps: [
+      ['daily', 'ここに今日のメニューの名前を入れます。空なら何も付きません。'],
+      ['text', '出勤メンバーの上に「日替わり：〇〇」が付きます。載るのは今日の開店前と夜だけで、明日は空に戻ります。'],
     ] },
     { title: '閉店後のお礼を出す', hint: '本日もご来店ありがとうございました＋出勤メンバー', steps: [
       ['thanks', '「閉店後」は、お礼と、日付を超えた次の営業日の出勤メンバーの投稿です（12/4 の閉店後なら 12/5 の人）。閉店の1時間前からは、開くと最初にこれが出ます。'],

@@ -15,6 +15,7 @@ var XPB = (function () {
   var DEFAULT_LATE_FROM = '22:00'; // 22時より後まで居る人を夜に載せる（2026-12-02 オーナー。一度 23時にして戻した）
   var DEFAULT_CLOSER = 'ご来店お待ちしております！'; // 2026-12-03 オーナー（前は「ご来店お待ちしてます」）
   var DEFAULT_HEADLINE = '【日付】 【店名】';
+  var DAILY_LEAD = '🍽️ 日替わり：'; // 今日の日替わりメニュー（2026-12-23 オーナー）。その日の開店前と夜だけ。閉店後は次の営業日の分なので載せない
   var X_LIMIT = 280;
   var DOW = ['日', '月', '火', '水', '木', '金', '土'];
 
@@ -162,23 +163,24 @@ var XPB = (function () {
     var tpl = String(p.headline || '').trim() || DEFAULT_HEADLINE;
     var head = tpl.replace(/【日付】/g, dateStr).replace(/【店名】/g, p.shopName || '') + (p.slot === 'late' && p.sameAsOpen ? '（夜）' : '');
     var tags = buildTags(p.hashtags || defaultTags(p.brand), p);
-    var make = function (lines, withTags, withWords) {
+    var daily = !thanks && String(p.daily || '').trim() ? DAILY_LEAD + String(p.daily).trim() : '';
+    var make = function (lines, withTags, withWords, noDaily) {
       var top = (withWords || thanks) && opener ? opener + '\n' + head : head; // 閉店後のお礼は短くする時も残す
       if (thanks && lines) lines = THANKS_LEAD + '\n' + lines;
-      return [top, lines, withTags ? tags : '', withWords ? closer : ''].filter(Boolean).join('\n\n');
+      return [top, noDaily ? '' : daily, lines, withTags ? tags : '', withWords ? closer : ''].filter(Boolean).join('\n\n');
     };
     var ms = p.members || [];
     if (!ms.length) return make(thanks ? '' : p.slot === 'open' ? '出勤メンバーは店頭でご確認ください' : 'このあとの出勤はありません', true, true);
     var full = function (x) { return (x.label || dispName(x.name)) + ' ' + (x.short || shortTime(x.start) + '-' + shortTime(x.end)) + (x.xId ? ' ' + x.xId : ''); };
     var bare = function (x) { return (x.label || dispName(x.name)) + (x.xId ? ' ' + x.xId : ''); };
     var withTime = ms.map(full).join('\n'), noTime = ms.map(bare).join('\n');
-    var tries = [make(withTime, true, true), make(withTime, false, true), make(withTime, false, false), make(noTime, false, false)];
+    var tries = [make(withTime, true, true), make(withTime, false, true), make(withTime, false, false), make(noTime, false, false), make(noTime, false, false, true)]; // 名前を省くより先に日替わりを外す
     for (var i = 0; i < tries.length; i++) if (xLength(tries[i]) <= X_LIMIT) return tries[i];
     for (var k = ms.length - 1; k >= 1; k--) {
-      var t = make(ms.slice(0, k).map(bare).join('\n') + '\nほか' + (ms.length - k) + '人', false, false);
+      var t = make(ms.slice(0, k).map(bare).join('\n') + '\nほか' + (ms.length - k) + '人', false, false, true);
       if (xLength(t) <= X_LIMIT) return t;
     }
-    return make('ほか' + ms.length + '人', false, false);
+    return make('ほか' + ms.length + '人', false, false, true);
   }
 
   // ===== 画像（1080×1350） =====
